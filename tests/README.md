@@ -38,4 +38,5 @@ The rules without an example need a hand or a test of your own. The ones most wo
 |---|---|
 | `playground.mjs` | every example of the specification |
 | `board.mjs` | what each action on a board writes, and that no other line changes |
+| `cells.mjs` | what typing in a cell or a property writes, also in a quotation or an item: the table stays a table, and the cell says what was typed |
 | `random.mjs` | keys pressed at random: the cursor is never in a hidden mark, going somewhere changes nothing, one key doesn't take a block away, and undo gives the note back |

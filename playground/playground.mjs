@@ -188,7 +188,15 @@ function openExample(e, says = "") {
   judge();
 }
 // onScreen is what the page itself says, marks and all.
-const onScreen = () => [...note.view.contentDOM.querySelectorAll(".cm-line")].map((l) => l.textContent).join("⏎");
+const onScreen = () =>
+  [...note.view.contentDOM.querySelectorAll(".cm-line")]
+    .map((l) => {
+      const line = l.cloneNode(true);
+      for (const b of line.querySelectorAll(".md-break")) b.replaceWith("⏎");
+      for (const s of line.querySelectorAll(".sign")) if (s.textContent === "•") s.replaceWith("- ");
+      return line.textContent;
+    })
+    .join("⏎");
 function judge(finished = false) {
   if (!example) return;
   const { state } = note.view;
@@ -226,7 +234,7 @@ $("#examples").onchange = (e) => e.target.value && openExample(examples[+e.targe
 
 async function loadExamples() {
   const text = await (await fetch(new URL("../SPEC.md", import.meta.url))).text(),
-    titles = new Map([...text.matchAll(/^#{2,3} ([\d.]*\d)\.? (.+)$/gm)].map((m) => [m[1], m[2]]));
+    titles = new Map([...text.matchAll(/^#{2,3} ([A-Z]?[\d.]*\d)\.? (.+)$/gm)].map((m) => [m[1], m[2]]));
   examples = parse(text);
   const groups = Map.groupBy(examples, (e) => e.section);
   $("#examples").replaceChildren(

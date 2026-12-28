@@ -3,12 +3,14 @@
 
 import {
   EditorState, EditorView, Decoration, WidgetType, StateField, Transaction, Prec, keymap, standardKeymap, drawSelection, isolateHistory,
-  highlightCode, classHighlighter, javascript, python, runScopeHandlers,
+  highlightCode, classHighlighter, javascript, python, runScopeHandlers, search, searchKeymap, searchPanelOpen,
 } from "./vendor/codemirror.mjs";
 import { render as mermaid } from "./vendor/pele.mjs";
-import { rules, keys, look, setLook, NOTHING, FIRST, noteIn, blocksOf, hidden, isOpen, opener, selectedBlock, typed, check, beside, openCell, openBoard, back, again, cutSelection } from "./rules.mjs";
+import { rules, keys, look, setLook, NOTHING, FIRST, noteIn, blocksOf, closed, isOpen, opener, selectedBlock, typed, check, beside, openCell, openBoard, back, again, cutSelection } from "./rules.mjs";
+import { isObject, isDrawn, put } from "./markdown.mjs";
+import { drawFormula } from "./formula.mjs";
 import { Board } from "./board.mjs";
-import { Table } from "./table.mjs";
+import { Table, swapped } from "./table.mjs";
 
 const LANGUAGES = {
   js: javascript, mjs: javascript, javascript,
@@ -63,6 +65,23 @@ class Language extends WidgetType {
     return el("span", "language", this.name || "\u200b");
   }
 }
+// What an element shows instead of its source: a character, a new line, a name,
+// or a formula drawn.
+class Swap extends WidgetType {
+  constructor(element) {
+    super();
+    this.element = element;
+  }
+  eq({ element }) {
+    return ["kind", "shows", "draws"].every((k) => element[k] === this.element[k]);
+  }
+  toDOM() {
+    return swapped(this.element);
+  }
+  ignoreEvent() {
+    return false;
+  }
+}
 class Rule extends WidgetType {
   constructor(chosen) {
     super();
@@ -90,22 +109,36 @@ class Picture extends WidgetType {
     return img;
   }
 }
-// A diagram is drawn from its source. One that can't be drawn says why, and
-// shows the source (7.4).
-class Diagram extends WidgetType {
-  constructor(source, chosen, dark) {
+// A diagram or a formula is drawn from its source. One that can't be drawn says
+// why, and shows the source (7.4).
+const DRAW = {
+  diagram: (source) => Object.assign(el("div", ""), { innerHTML: mermaid(source, { padding: 8, fontSize: 15 }).svg }),
+  formula: (source) => drawFormula(source, true),
+};
+const trouble = (kind, error) => `This ${kind} can't be drawn: ${error.message}`;
+// within puts what is drawn where its quotations and items are.
+const within = (dom, { quotes, depth }) => {
+  dom.classList.toggle("quote", quotes > 0);
+  dom.classList.toggle("item", depth > 0);
+  dom.style.cssText = `--quotes:${quotes};--depth:${depth}`;
+  return dom;
+};
+class Drawing extends WidgetType {
+  constructor({ kind, source, quotes, depth }, chosen, dark) {
     super();
-    Object.assign(this, { source, chosen, dark });
+    Object.assign(this, { kind, source, quotes, depth, chosen, dark });
   }
   eq(other) {
-    return other.source === this.source && other.chosen === this.chosen && other.dark === this.dark;
+    return ["kind", "source", "quotes", "depth", "chosen", "dark"].every((k) => other[k] === this[k]);
   }
   toDOM(view) {
-    const box = el("div", "diagram" + (this.chosen ? " chosen" : ""));
+    const box = within(el("div", this.kind), this),
+      drawn = el("div", "drawn" + (this.chosen ? " chosen" : ""));
+    box.append(drawn);
     try {
-      box.innerHTML = mermaid(this.source, { padding: 8, fontSize: 15 }).svg;
+      drawn.append(DRAW[this.kind](this.source));
     } catch (error) {
-      box.append(el("p", "trouble", `This diagram can't be drawn: ${error.message}`), el("pre", "", this.source));
+      drawn.append(el("p", "trouble", trouble(this.kind, error)), el("pre", "", this.source));
     }
     // A click goes into the source, where it shows (7.2).
     box.onmousedown = (e) => {
@@ -119,7 +152,7 @@ class Diagram extends WidgetType {
     return box;
   }
   get estimatedHeight() {
-    return 200;
+    return this.kind === "formula" ? 60 : 200;
   }
   ignoreEvent() {
     return true;
@@ -146,19 +179,21 @@ class ObjectWidget extends WidgetType {
     Object.assign(this, props);
   }
   eq(other) {
-    return other.source === this.source && other.chosen === this.chosen && other.open === this.open && other.dark === this.dark;
+    return ["source", "chosen", "open", "dark", "quotes", "depth"].every((k) => other[k] === this[k]);
   }
   toDOM(view) {
     const dom = el("div", "object");
     dom.contentEditable = "false";
     dom.object = this.make(view, dom);
     dom.append(dom.object.dom);
+    within(dom, this);
     this.update(dom, view);
     new ResizeObserver(() => view.requestMeasure()).observe(dom);
     return dom;
   }
   updateDOM(dom, view, from) {
     if (from.kind !== this.kind) return false;
+    within(dom, this);
     this.update(dom, view);
     return true;
   }
@@ -198,10 +233,7 @@ class BoardWidget extends ObjectWidget {
       leave: () => close(view, dom, true),
       // One action is one change, and one step of undo (9.2, 11.2).
       change: (source) => {
-        const b = found(view, dom),
-          [from, to] = b.body;
-        const insert = from === b.body[1] && view.state.sliceDoc(from, from + 3) === "```" ? source + "\n" : source;
-        view.dispatch({ changes: smaller(view.state, from, to, insert), annotations: isolateHistory.of("full"), userEvent: "input.board" });
+        view.dispatch({ changes: put(found(view, dom), source), annotations: isolateHistory.of("full"), userEvent: "input.board" });
       },
       undo: () => back(view),
       redo: () => again(view),
@@ -214,12 +246,17 @@ class BoardWidget extends ObjectWidget {
     return 280;
   }
 }
+// Properties are a table as well, of names and their values.
 class TableWidget extends ObjectWidget {
-  kind = "table";
   make(view, dom) {
     return new Table({
       text: () => view.state.doc.toString(),
       table: () => found(view, dom),
+      choose: () => {
+        const b = found(view, dom);
+        view.focus();
+        view.dispatch({ selection: { anchor: b.from, head: b.to }, effects: setLook.of({ open: null }), userEvent: "select" });
+      },
       open: (cell, at) => {
         finishWriting();
         view.dispatch(openCell(found(view, dom), ...cell, at));
@@ -244,15 +281,6 @@ class TableWidget extends ObjectWidget {
     dom.object.set(this.table, this.text, { open: !!open, chosen: this.chosen, cell: open?.cell, at: open?.at });
   }
 }
-// smaller leaves out what a change has in common with what was there.
-function smaller(state, from, to, insert) {
-  const was = state.sliceDoc(from, to);
-  let a = 0,
-    z = 0;
-  while (a < was.length && a < insert.length && was[a] === insert[a]) a++;
-  while (z < was.length - a && z < insert.length - a && was.at(-1 - z) === insert.at(-1 - z)) z++;
-  return { from: from + a, to: to - z, insert: insert.slice(a, insert.length - z) };
-}
 
 // ---- Decorations ----
 
@@ -269,7 +297,10 @@ function decorate(state) {
   const touches = opener(state),
     lineOf = (from, spec) => out.push(Decoration.line(spec).range(from));
 
+  const blocks = blocksOf(state),
+    drawn = blocks.filter((b) => isDrawn(b) && b.kind !== "rule" && !isOpen(state, b));
   for (const p of note.prefixes.values()) {
+    if (p.block && drawn.some((b) => b.from <= p.line && p.line <= b.to)) continue;
     const heading = p.marks.find((m) => m.kind === "heading"),
       done = p.marks.some((m) => m.checked);
     lineOf(p.line, {
@@ -278,29 +309,34 @@ function decorate(state) {
     });
     if (p.to > p.from) out.push(Decoration.replace({ widget: new Sign(p.marks) }).range(p.from, p.to));
   }
-  for (const [from, to] of hidden(state)) out.push(hide.range(from, to));
+  for (const e of closed(state)) {
+    if (e.words) for (const m of e.marks) out.push(hide.range(...m));
+    else out.push(Decoration.replace({ widget: new Swap(e) }).range(e.from, e.to));
+  }
   for (const e of note.inlines) {
-    if (e.kind === "escape") {
-      if (touches(e.from, e.to)) out.push(mark("mark").range(...e.marks[0]));
-      continue;
-    }
-    const words = [e.marks[0][1], e.marks[1][0]];
-    if (words[0] < words[1]) out.push(Decoration.mark({ class: "md-" + e.kind, ...(e.href && { attributes: { title: e.href } }) }).range(...words));
+    if (e.kind === "underline") lineOf(e.marks[0][0] - state.sliceDoc(doc.lineAt(e.marks[0][0]).from, e.marks[0][0]).length, { class: "underline" });
+    else if (e.kind !== "escape" && e.words && e.words[0] < e.words[1]) out.push(Decoration.mark({ class: "md-" + e.kind, ...(e.href && { attributes: { title: e.href } }) }).range(...e.words));
     if (touches(e.from, e.to)) for (const m of e.marks) out.push(mark("mark").range(...m));
+  }
+  // What shows as written has a look of its own.
+  for (const s of note.styles) {
+    if (!s.block) out.push(Decoration.mark({ class: "is-" + s.kind, ...(s.href && { attributes: { title: s.href } }) }).range(s.from, s.to));
+    else for (let n = doc.lineAt(s.from).number; n <= doc.lineAt(s.to).number; n++) lineOf(doc.line(n).from, { class: "is-" + s.kind });
   }
   for (const p of note.pictures) out.push(Decoration.replace({ widget: new Picture(p, selection.main.from === p.from && selection.main.to === p.to) }).range(p.from, p.to));
   if (cell) return Decoration.set(out, true);
 
-  for (const b of blocksOf(state)) {
-    const picked = b === chosen;
-    if (b.kind === "board") out.push(Decoration.replace({ block: true, widget: new BoardWidget({ source: b.source, chosen: picked, open: open?.from === b.from, dark: dark() }) }).range(b.from, b.to));
-    else if (b.kind === "table") {
+  for (const b of blocks) {
+    const picked = b === chosen,
+      about = { chosen: picked, dark: dark(), quotes: b.quotes, depth: b.depth };
+    if (b.kind === "board") out.push(Decoration.replace({ block: true, widget: new BoardWidget({ ...about, source: b.source, open: open?.from === b.from }) }).range(b.from, b.to));
+    else if (isObject(b)) {
       const text = doc.toString();
-      out.push(Decoration.replace({ block: true, widget: new TableWidget({ source: text.slice(b.from, b.to), table: b, text, chosen: picked, open: open?.from === b.from ? open : null, dark: dark() }) }).range(b.from, b.to));
+      out.push(Decoration.replace({ block: true, widget: new TableWidget({ ...about, kind: b.kind, source: text.slice(b.from, b.to), table: b, text, open: open?.from === b.from ? open : null }) }).range(b.from, b.to));
     } else if (b.kind === "rule") {
-      if (isOpen(state, b)) out.push(mark("mark").range(b.from, b.to));
-      else out.push(Decoration.replace({ widget: new Rule(picked) }).range(b.from, b.to));
-    } else if (b.kind === "diagram" && !isOpen(state, b)) out.push(Decoration.replace({ block: true, widget: new Diagram(b.source, picked, dark()) }).range(b.from, b.to));
+      if (isOpen(state, b)) out.push(mark("mark").range(b.lines[0].lead, b.to));
+      else out.push(Decoration.replace({ widget: new Rule(picked) }).range(b.lines[0].lead, b.to));
+    } else if (drawn.includes(b)) out.push(Decoration.replace({ block: true, widget: new Drawing(b, picked, dark()) }).range(b.from, b.to));
     else code(state, b, out);
   }
   return Decoration.set(out, true);
@@ -308,29 +344,27 @@ function decorate(state) {
 // code shows a block's lines, and its fences only while it is open. They keep
 // their lines, so that nothing moves (12).
 function code(state, b, out) {
-  const { doc } = state,
-    open = isOpen(state, b),
-    first = doc.lineAt(b.from),
-    last = doc.lineAt(b.to);
-  for (let n = first.number; n <= last.number; n++) {
-    const line = doc.line(n),
-      fence = n === first.number || (b.closed && n === last.number);
-    out.push(Decoration.line({ class: "code" + (n === first.number ? " first" : "") + (n === last.number ? " last" : "") + (fence ? " fence" : "") }).range(line.from));
-    if (fence && line.length) out.push((open ? mark("mark") : Decoration.replace({ widget: new Language(n === first.number ? b.language : "") })).range(line.from, line.to));
-  }
+  const open = isOpen(state, b),
+    last = b.lines.length - 1;
+  b.lines.forEach((l, i) => {
+    const fence = last > 0 && (!i || (b.closed && i === last));
+    out.push(Decoration.line({ class: "code" + (i ? "" : " first") + (i === last ? " last" : "") + (fence ? " fence" : "") }).range(l.from));
+    if (fence && l.lead < l.to) out.push((open ? mark("mark") : Decoration.replace({ widget: new Language(i ? "" : b.language) })).range(l.lead, l.to));
+  });
   const language = LANGUAGES[b.language];
   if (language) {
-    let at = b.body[0];
+    let i = 0,
+      at = b.body[0];
     highlightCode(b.source, language.parse(b.source), classHighlighter, (text, classes) => {
       if (classes) out.push(mark(classes).range(at, at + text.length));
       at += text.length;
-    }, () => at++);
+    }, () => (at = b.inner[++i]?.lead ?? b.body[1]));
   }
-  if (open && b.kind === "diagram") {
+  if (open && DRAW[b.kind]) {
     try {
-      mermaid(b.source, {});
+      DRAW[b.kind](b.source);
     } catch (error) {
-      out.push(Decoration.widget({ widget: new Trouble(`This diagram can't be drawn: ${error.message}`), block: true, side: 1 }).range(b.to));
+      out.push(Decoration.widget({ widget: new Trouble(trouble(b.kind, error)), block: true, side: 1 }).range(b.to));
     }
   }
 }
@@ -347,7 +381,7 @@ const atoms = EditorView.atomicRanges.of((view) => {
   if (state.field(look).source) return Decoration.none;
   const note = noteIn(state);
   return Decoration.set(
-    [...[...note.prefixes.values()].filter((p) => p.to > p.from), ...blocksOf(state).filter((b) => b.kind === "board" || b.kind === "table"), ...note.pictures].map((r) => hide.range(r.from, r.to)),
+    [...[...note.prefixes.values()].filter((p) => p.to > p.from), ...blocksOf(state).filter(isObject), ...note.pictures].map((r) => hide.range(r.from, r.to)),
     true,
   );
 });
@@ -363,11 +397,18 @@ const pointer = EditorView.domEventHandlers({
   mousedown(e, view) {
     if (e.button) return false;
     finishWriting();
+    // Mod and a click follows a link, or goes to a footnote's text (5.5).
     const link = (e.metaKey || e.ctrlKey) && view.posAtCoords({ x: e.clientX, y: e.clientY });
     if (link) {
-      const href = noteIn(view.state).inlines.find((i) => i.href && i.from <= link && link <= i.to)?.href;
-      if (/^(?:https?:|mailto:)/.test(href ?? "")) {
-        window.open(href, "_blank", "noopener");
+      const { inlines, styles, text } = noteIn(view.state),
+        at = [...inlines, ...styles].find((i) => (i.href || i.kind === "footnote") && i.from <= link && link <= i.to);
+      if (/^(?:https?:|mailto:)/.test(at?.href ?? "")) {
+        window.open(at.href, "_blank", "noopener");
+        return true;
+      }
+      const note = at?.kind === "footnote" ? text.indexOf(`\n${text.slice(at.from, at.to)}:`) : -1;
+      if (note >= 0) {
+        view.dispatch({ selection: { anchor: note + 1 + at.to - at.from + 1 }, scrollIntoView: true, userEvent: "select" });
         return true;
       }
     }
@@ -443,14 +484,17 @@ export function createNote(parent, changed) {
         pointer,
         writing,
         theme,
+        search({ top: true }),
+        keymap.of(searchKeymap.filter((k) => /^(?:Mod-f|Mod-g|F3|Escape)$/.test(k.key))),
         Prec.high(keymap.of(keys)),
         keymap.of(standardKeymap),
         drawSelection({ drawRangeCursor: false }),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ "aria-label": "The note", spellcheck: "false" }),
         // Coming back to the text closes what was open: one place is edited at a
-        // time (8.3.2).
-        EditorView.focusChangeEffect.of((state, focused) => setLook.of(focused ? { focused, open: null } : { focused })),
+        // time (8.3.2). While one looks for something, the match is what is
+        // touched, so that it shows (10.7).
+        EditorView.focusChangeEffect.of((state, focused) => setLook.of(focused ? { focused, finding: false, open: null } : { focused, finding: searchPanelOpen(state) })),
         EditorView.updateListener.of((u) => changed(u)),
       ],
     });

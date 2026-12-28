@@ -1,22 +1,37 @@
-// A table in the note. Its cells are text, so there is nothing to open first: a
+// A table in the note, or its properties. Its cells are text, so there is nothing to open first: a
 // click, or an arrow key from the text beside it, goes straight into one
 // (SPEC.md, section 8.4). A cell being written in is an editor of its own, with
 // the same rules for the marks in a line.
 
 import { EditorState, EditorView, keymap, Prec, standardKeymap, drawSelection } from "./vendor/codemirror.mjs";
 import { readCell } from "./markdown.mjs";
-import { FIRST, look, rules, keys, typed } from "./rules.mjs";
+import { drawFormula } from "./formula.mjs";
+import { FIRST, look, rules, keys, typed, cellsOf } from "./rules.mjs";
 
 // In the file a bar in a cell is \\|, and on screen it is only a bar (8.4.3).
-const plain = (raw) => raw.replace(/\\[\\|]/g, (m) => (m === "\\|" ? "|" : m));
-const escaped = (text) => text.replace(/\\[\s\S]|\|/g, (m) => (m === "|" ? "\\|" : m)).replace(/\n/g, " ");
+// A property's value has quotes where YAML would read it as something else, and
+// no space at its end.
+export const WRITING = {
+  table: {
+    plain: (raw) => raw.replace(/\\[\\|]/g, (m) => (m === "\\|" ? "|" : m)),
+    written: (words) => words.replace(/\\[\s\S]|\|/g, (m) => (m === "|" ? "\\|" : m)).replace(/\n/g, " "),
+  },
+  properties: {
+    plain: (raw) => (raw[0] === '"' ? raw.slice(1, -1).replace(/\\(["\\])/g, "$1") : raw[0] === "'" ? raw.slice(1, -1).replaceAll("''", "'") : raw),
+    written(words, was) {
+      const value = words.replace(/\n/g, " ").trimEnd();
+      const quoted = /^"/.test(was) ? value !== "" : /^\s|^[[\]{}#&*!|>'"%@`,]|^[-?:](?:\s|$)|:(?:\s|$)|\s#/.test(value);
+      return quoted ? `"${value.replace(/["\\]/g, "\\$&")}"` : value;
+    },
+  },
+};
 
 // writeCell gives the change that makes a cell say something else, and touches
 // nothing but what differs.
-function writeCell(text, table, row, column, value) {
+export function writeCell(text, table, row, column, value) {
   const r = table.rows[row],
     cell = r.cells[column];
-  let now = escaped(value);
+  let now = WRITING[table.kind].written(value, cell ? text.slice(cell.from, cell.to) : "");
   if (!cell) {
     // The row is shorter than the table: the cells before this one come too.
     const closed = /\|\s*$/.test(text.slice(r.from, r.to)),
@@ -25,6 +40,14 @@ function writeCell(text, table, row, column, value) {
   }
   // A backslash at the end would take the bar that closes the cell.
   if (/(?:^|[^\\])(?:\\\\)*\\$/.test(now) && text[cell.to] === "|") now += " ";
+  if (cell.tight && now) now = " " + now;
+  // Without a bar at the edge of its row, an empty cell there would be no cell,
+  // and one that starts as a list or a heading does would be that.
+  const line = text.slice(r.from, r.to);
+  if (table.kind === "table") {
+    if (!column && !/^\s*\|/.test(line) && /^$|^[-+*>#`~=]|^\d+[.)]/.test(now)) now = "| " + now;
+    if (now === "" && column === r.cells.length - 1 && !/\|\s*$/.test(line)) now = "|";
+  }
   const was = text.slice(cell.from, cell.to);
   let a = 0,
     z = 0;
@@ -32,7 +55,7 @@ function writeCell(text, table, row, column, value) {
   while (z < was.length - a && z < now.length - a && was.at(-1 - z) === now.at(-1 - z)) z++;
   return { from: cell.from + a, to: cell.to - z, insert: now.slice(a, now.length - z) };
 }
-const addRow = (table) => ({ from: table.to, insert: "\n|" + "  |".repeat(table.rows[0].cells.length) });
+const addRow = (table) => ({ from: table.to, insert: "\n" + table.indent + "|" + "  |".repeat(table.rows[0].cells.length) });
 
 export class Table {
   // host is the note: text(), table() the table as it is read now, change(),
@@ -40,18 +63,22 @@ export class Table {
   constructor(host) {
     this.host = host;
     this.dom = document.createElement("div");
-    this.dom.className = "table";
     this.cell = null; // [row, column] being written in
     this.dom.addEventListener("mousedown", (e) => {
       const td = e.target.closest("td, th");
       if (!td || td.contains(this.view?.dom)) return;
       e.preventDefault();
-      this.host.open([+td.dataset.row, +td.dataset.column], { x: e.clientX, y: e.clientY });
+      const [row, column] = [+td.dataset.row, +td.dataset.column],
+        cells = cellsOf(this.table).filter(([r]) => r === row);
+      if (cells.some(([, c]) => c === column)) this.host.open([row, column], { x: e.clientX, y: e.clientY });
+      else if (cells.length) this.host.open(cells[0], "end"); // a property's name
+      else this.host.choose();
     });
   }
 
   set(table, text, { open, chosen, cell, at }) {
     this.table = table;
+    this.dom.className = table.kind === "table" ? "table" : "table properties";
     this.dom.classList.toggle("chosen", chosen && !open);
     const source = text.slice(table.from, table.to);
     if (!open) this.closeCell();
@@ -73,11 +100,16 @@ export class Table {
     rows.forEach((r, i) => {
       const tr = body.insertRow();
       r.cells.forEach((c, j) => {
-        const td = document.createElement(i ? "td" : "th");
+        const td = document.createElement((this.table.kind === "table" ? i : j) ? "td" : "th");
         td.dataset.row = i;
         td.dataset.column = j;
         if (align[j]) td.style.textAlign = align[j];
-        if (!(this.view && this.cell[0] === i && this.cell[1] === j)) td.append(...inlineNodes(c ? plain(text.slice(c.from, c.to)) : ""));
+        if (!(this.view && this.cell[0] === i && this.cell[1] === j)) {
+          const raw = c ? text.slice(c.from, c.to) : "";
+          if (c?.fixed) td.append(raw.replace(/^\n/, ""));
+          else td.append(...inlineNodes(this.plain(raw)));
+          td.classList.toggle("fixed", !!c?.fixed && j > 0);
+        }
         tr.append(td);
       });
     });
@@ -97,9 +129,12 @@ export class Table {
     }
   }
 
+  plain(raw) {
+    return WRITING[this.table.kind].plain(raw);
+  }
   value(text) {
     const c = this.table.rows[this.cell[0]]?.cells[this.cell[1]];
-    return c ? plain(text.slice(c.from, c.to)) : "";
+    return c ? this.plain(text.slice(c.from, c.to)) : "";
   }
   openCell(cell, at, text) {
     this.cell = cell;
@@ -153,7 +188,7 @@ export class Table {
     if (!this.view) return;
     const now = this.value(text),
       was = this.view.state.doc.toString();
-    if (now === was || now === was.trim()) return;
+    if (now === was || now === was.trim() || now === was.trimEnd()) return;
     let a = 0,
       z = 0;
     while (a < was.length && a < now.length && was[a] === now[a]) a++;
@@ -164,20 +199,20 @@ export class Table {
   }
 
   keys() {
-    const size = () => [this.table.rows.length, this.table.rows[0].cells.length];
-    const go = (row, column, at) => {
-      const [rows, columns] = size();
-      if (row < 0) this.host.leave(false);
-      else if (row >= rows) this.host.leave(true);
-      else this.host.open([row, Math.min(column, columns - 1)], at);
+    // Past the first cell and past the last one is the text beside the table.
+    const go = (list, i, at) => {
+      if (list[i]) this.host.open(list[i], at);
+      else this.host.leave(i > 0);
       return true;
     };
+    const here = ([row, column]) => row === this.cell[0] && column === this.cell[1];
     const along = (by, at) => {
-      const [rows, columns] = size(),
-        next = this.cell[0] * columns + this.cell[1] + by;
-      if (next < 0) return go(-1);
-      if (next >= rows * columns) return go(rows);
-      return go(Math.floor(next / columns), next % columns, at);
+      const list = cellsOf(this.table);
+      return go(list, list.findIndex(here) + by, at);
+    };
+    const down = (by) => {
+      const list = cellsOf(this.table).filter(([, column]) => column === this.cell[1]);
+      return go(list, list.findIndex(here) + by, "end");
     };
     // A cell can be several lines high, and an arrow key goes through them first.
     const edge = (view, forward) => {
@@ -191,18 +226,17 @@ export class Table {
     return [
       { key: "ArrowLeft", run: (v) => at(v, 0) && along(-1, "end") },
       { key: "ArrowRight", run: (v) => at(v, v.state.doc.length) && along(1, "start") },
-      { key: "ArrowUp", run: (v) => edge(v, false) && go(this.cell[0] - 1, this.cell[1], "end") },
-      { key: "ArrowDown", run: (v) => edge(v, true) && go(this.cell[0] + 1, this.cell[1], "end") },
+      { key: "ArrowUp", run: (v) => edge(v, false) && down(-1) },
+      { key: "ArrowDown", run: (v) => edge(v, true) && down(1) },
       {
         key: "Tab",
         run: () => {
-          const [rows, columns] = size();
-          if (this.cell[0] === rows - 1 && this.cell[1] === columns - 1) this.host.change(addRow(this.host.table()), false);
+          if (this.table.kind === "table" && here(cellsOf(this.table).at(-1))) this.host.change(addRow(this.host.table()), false);
           return along(1, "end");
         },
-        shift: () => (this.cell[0] || this.cell[1] ? along(-1, "end") : true),
+        shift: () => here(cellsOf(this.table)[0]) || along(-1, "end"),
       },
-      { key: "Enter", run: () => go(this.cell[0] + 1, this.cell[1], "end") },
+      { key: "Enter", run: () => down(1) },
       { key: "Escape", run: () => this.host.leave(true) || true },
       { key: "Mod-z", run: () => this.host.undo() || true, shift: () => this.host.redo() || true },
     ];
@@ -214,12 +248,18 @@ export function inlineNodes(text) {
   const { inlines, pictures } = readCell(text),
     out = [];
   const cuts = new Set([0, text.length, ...[...inlines, ...pictures].flatMap((e) => [e.from, e.to, ...(e.marks ?? []).flat()])]);
+  const swaps = inlines.filter((e) => !e.words);
   const at = [...cuts].sort((a, b) => a - b);
   for (let i = 0; i + 1 < at.length; i++) {
     const [from, to] = [at[i], at[i + 1]];
     const picture = pictures.find((p) => p.from <= from && to <= p.to);
     if (picture) {
       if (picture.from === from) out.push(Object.assign(document.createElement("img"), { src: picture.src, alt: picture.alt }));
+      continue;
+    }
+    const swap = swaps.find((e) => e.from <= from && to <= e.to);
+    if (swap) {
+      if (swap.from === from) out.push(swapped(swap));
       continue;
     }
     if (inlines.some((e) => e.marks.some(([a, b]) => a <= from && to <= b))) continue;
@@ -230,4 +270,19 @@ export function inlineNodes(text) {
     out.push(span);
   }
   return out;
+}
+
+// swapped is what an element shows instead of its source: a character, a new
+// line, a name, or a formula drawn.
+export function swapped({ kind, shows, draws }) {
+  const span = Object.assign(document.createElement("span"), { className: "md-" + kind });
+  if (kind === "break") span.append(document.createElement("br"));
+  else if (kind !== "formula") span.textContent = shows;
+  else
+    try {
+      span.append(drawFormula(draws, false));
+    } catch (error) {
+      Object.assign(span, { className: "wrong", textContent: `$${draws}$`, title: `This formula can't be drawn: ${error.message}` });
+    }
+  return span;
 }

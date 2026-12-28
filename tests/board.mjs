@@ -59,5 +59,25 @@ if (!first.some((l) => /^rect hike 200,100 100x40 "Hike" fill=blue-soft zork$/.t
   failed++;
   console.error("the first move didn't move: " + first.join("\n"));
 }
+
+// A sequence diagram is written as what it shows once a hand arranges it: its
+// messages are lines between points by then (Board format, 15.4).
+const sequence = `layout sequence
+actor user "Person"
+# not mine
+user -> app "Signs in"
+app -> app "Thinks"
+app -> user "Sends a code" dashed`;
+same("a sequence diagram looked at", sequence, board.setWords(sequence, { node: "user" }, "Person"));
+const arranged = board.arrange(sequence, new Map([["user", { x: 10, y: 0, w: 60, h: 68 }]]));
+const lines = arranged.split("\n");
+const want = [/^layout sequence$/, /^actor user 10,0 60x68 "Person"$/, /^# not mine$/, /^\d+,(\d+) -> \d+,\1 straight "Signs in"$/, /^(\d+),(\d+) -> \1,\d+ straight "Thinks" via=\d+,\2 via=\d+,\d+$/, /^\d+,(\d+) -> \d+,\1 straight "Sends a code" dashed$/, /^round-rect app /, /^user\.bottom -- [\d.]+,[\d.]+ straight color=gray-mid dashed$/, /^app\.bottom -- /];
+if (lines.length !== want.length || !want.every((w, i) => w.test(lines[i]))) {
+  failed++;
+  console.error("a sequence diagram arranged: " + arranged);
+}
+check("arranging it again", arranged, board.arrange(arranged, new Map([["user", { x: 0, y: 0, w: 60, h: 68 }]])), [2], ['actor user 0,0 60x68 "Person"']);
+check("a note beside it", sequence, board.add(sequence, "note", box, "Hi").source, [], ['note note 200,100 100x40 "Hi"']);
+
 console.log(failed ? `${failed} failed` : "boards: all as they should be");
 process.exitCode = failed ? 1 : 0;

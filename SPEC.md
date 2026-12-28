@@ -1,6 +1,6 @@
 # Seamless Markdown: how it is edited
 
-**Status:** draft of version 1, 2026-12-28. Every example has been run in [handy.md](https://handy.md) and in the [playground](playground/). Details can change until version 1 is published.
+**Status:** draft of version 1, 2026-12-28. The [playground](playground/) passes every example, and [handy.md](https://handy.md) all but two, about the edges of a code block in a quotation ([A.3](#a3-blocks)). Details can change until version 1 is published.
 
 **Contents**
 
@@ -20,6 +20,8 @@
 14. [The source view and read-only](#14-the-source-view-and-read-only)
 15. [What is up to each editor](#15-what-is-up-to-each-editor)
 16. [Conformance](#16-conformance)
+
+Appendix A. [Every kind of Markdown](#appendix-a-every-kind-of-markdown)
 
 ## 1. What Seamless Markdown is
 
@@ -90,6 +92,8 @@ Whether a block is a source block or an object depends on what its text records:
 
 What an editor can't draw, it MUST show as written. It can't leave it out.
 
+[Appendix A](#appendix-a-every-kind-of-markdown) goes through every kind of Markdown and says which way is its own.
+
 ## 5. Marks in a line
 
 ### 5.1 Only what is touched opens
@@ -124,6 +128,21 @@ a **«b** c| => a **b** c
 ```
 
 5. With several cursors, what any of them touches opens.
+6. Marks do the same wherever they are: in a heading, an item, a quotation or a table's cell, and over more than one line.
+
+```show
+- a| **b** => - a b
+a| **b⏎c** d => a b⏎c d
+a **b|⏎c** d => a **b⏎c** d
+```
+
+7. A mark that does nothing is only a character, and shows. This includes one whose other half isn't typed yet.
+
+```show
+a| **b c => a **b c
+2| * 3 * 4 => 2 * 3 * 4
+a| [b] c => a [b] c
+```
 
 ### 5.2 Moving and typing
 
@@ -160,6 +179,40 @@ a «b| c [Mod+B] => a **«b|** c
 a **«b|** c [Mod+B] => a «b| c
 ```
 
+4. Typing over a selection follows the same rules as deleting it.
+
+```keys
+a **«b|** c ["x"] => a **x|** c
+a «**b**| c ["x"] => a x| c
+```
+
+### 5.4 Across lines
+
+1. Enter inside an element SHOULD leave both halves formatted, each with marks of its own. An element reaches over a line break only inside one paragraph, so in a list this is a MUST.
+
+```keys
+- **a|b** [Enter] => - **a**⏎- **|b**
+```
+
+2. When two lines become one, the marks that started the second line go with the line break. They mean nothing in the middle of a line.
+
+```keys
+a|⏎- b [Delete] => a|b
+a|⏎## b [Delete] => a|b
+```
+
+### 5.5 Links
+
+1. A link shows its words, and its address when the cursor touches it. So a plain click on a link edits it.
+2. There MUST be a way to follow a link without changing the text, such as Mod and a click. In a read-only note a click follows it.
+
+### 5.6 Input methods
+
+Chinese, Japanese and Korean are written through an input method, which composes a word before it goes into the text.
+
+1. Marks showing or hiding, and a file that changes, MUST NOT interrupt what is being composed.
+2. The keys an input method uses, such as Enter to take a word, MUST NOT reach the rules of this specification.
+
 ## 6. Marks that start a line
 
 A mark that starts a line says what the line is, not what it says. It is drawn as a dot, a box or a bar, or it makes a heading larger.
@@ -188,15 +241,34 @@ text⏎- |item [Left] => text|⏎- item
 > a| [Enter] => > a⏎> |
 ```
 
-4. Tab and Shift+Tab change the level of an item, and the items under it go with it.
+4. Tab and Shift+Tab change the level of an item, and the items under it go with it. The first item of a list has nothing to go under, and stays.
+
+```keys
+- a⏎- |b [Tab] => - a⏎  - |b
+- a⏎  - |b [Shift+Tab] => - a⏎- |b
+- a⏎- b|⏎  - c [Tab] => - a⏎  - b|⏎    - c
+- |a [Tab] => - |a
+```
+
 5. In a list whose numbers count up, the numbers after an item added or removed change with it. Numbers that don't count up, such as years or `1.` on every item, MUST NOT change.
 
 ```keys
 1. a|⏎2. b [Enter] => 1. a⏎2. |⏎3. b
 1. a|⏎1. b [Enter] => 1. a⏎1. |⏎1. b
+1. a⏎2. |b⏎3. c [Tab] => 1. a⏎   1. |b⏎2. c
 ```
 
 6. A click on a to-do's box changes `[ ]` to `[x]`, or back, and nothing else. The cursor SHOULD NOT move.
+
+7. A line can start with several marks, such as an item in a quotation. Enter goes on with all of them, and Backspace takes away the innermost.
+
+```keys
+> - a| [Enter] => > - a⏎> - |
+> - |a [Backspace] => > |a
+> > |a [Backspace] => > |a
+```
+
+8. Where an item or a heading can be folded, the fold is view state. When the cursor or a selection goes into it, it opens. A key pressed next to a fold MUST NOT delete what can't be seen: the first press opens it.
 
 An editor MAY show the mark while the cursor is on its line, such as a heading's `#`. A mark that shows is ordinary text, edited as section 5 says.
 
@@ -216,7 +288,10 @@ An editor MAY show the mark while the cursor is on its line, such as a heading's
 
 ```keys
 {diagram}⏎|b [Backspace] => «{diagram}|⏎b
+a|⏎{diagram}⏎b [Delete] => a⏎«{diagram}|⏎b
 ```
+
+7. Marks inside a block's source are the block's own words. Typing there MUST NOT make bold, lists or links.
 
 ## 8. Objects
 
@@ -264,7 +339,7 @@ a⏎«{board}|⏎b ["x"] => a⏎{board}⏎x|⏎b
 a⏎«{board}|⏎b [Enter] => a⏎{board}⏎|⏎b
 ```
 
-4. There MUST be a way to write before an object that starts the note, after one that ends it, and between two that stand together.
+4. There MUST be a way to write before an object that starts the note, after one that ends it, and between two that stand together. Properties are the exception: they only count at the start of the note, so nothing goes before them.
 
 ```keys
 a⏎«{board}| [Down] => a⏎{board}⏎|
@@ -272,6 +347,7 @@ a⏎«{board}| [Down] => a⏎{board}⏎|
 ```
 
 5. Copying a selected object gives its Markdown.
+6. In a quotation or an item, a line the editor makes next to an object starts with the same marks, so that it stays in there. So does a line it adds to the object.
 
 ### 8.3 Opening it
 
@@ -287,7 +363,8 @@ A table's cells and the values of properties are text themselves, so they needn'
 
 1. A click puts the cursor where it was clicked. An arrow key goes from the text straight into the nearest cell, and out again at the other end.
 2. The words in a cell are edited as section 5 says: the marks the cursor touches show, and the other cells stay as they are.
-3. The editor MUST escape what would break the structure. A `|` typed in a cell is `\|` in the file and still `|` on screen.
+3. The editor MUST escape what would break the structure. A `|` typed in a cell is `\|` in the file and still `|` on screen. A property's value that YAML would read as something else gets quotes.
+4. A value the editor can't edit in place, such as a list in a property, shows as written and MUST stay as it is.
 
 ## 9. Boards
 
@@ -386,6 +463,17 @@ The plain text of a copy MUST be the Markdown that was selected. When the select
 
 When another app has changed the file, the editor MUST show the new text or let the person choose. It MUST NOT overwrite it silently. The cursor SHOULD stay next to the words it was at.
 
+### 10.6 Pasting
+
+1. Pasted text is Markdown, and goes in as it is. Formatted text from another app MAY be turned into Markdown first.
+2. In a code block, and in the source of a diagram or a formula, it goes in as plain text. In a cell or a shape's words, the editor escapes it (section 8.4).
+3. Pasting is one step of undo.
+
+### 10.7 Finding and replacing
+
+1. Finding looks through the text. When it goes to a match that is hidden, in marks, a fold or a block's source, that place MUST open or be outlined, so that the person sees where the match is.
+2. Replacing changes the matches and nothing else, and is one step of undo.
+
 ## 11. Undo
 
 1. A note MUST have one undo history. Typing, changes in cells, to-dos checked and what is done on boards are all in it, and are undone in the order they happened.
@@ -432,6 +520,9 @@ Good editors differ here, and this specification doesn't ask them to be the same
 - the shortcuts, and the tools for boards
 - whether an object opens at the first press, or is selected first
 - what Enter and Tab do in a table
+- whether the `\` of an escape such as `\*` hides
+- which characters show as another, such as `->` as an arrow
+- whether HTML that isn't in appendix A is drawn or shows as written
 
 ## 16. Conformance
 
@@ -443,6 +534,102 @@ For each kind of Markdown it supports, an editor follows every MUST and MUST NOT
 | **Objects** | also section 8 |
 | **Boards** | also section 9, and it is a [core renderer](https://github.com/handymd/board/blob/main/SPEC.md#16-conformance) and a writer of the Board format |
 
-Say it as "Seamless Markdown version 1, boards".
+Say it as "Seamless Markdown version 1, boards". An editor doesn't have to support every kind in appendix A. It says which ones it leaves out, and those show as written.
 
 The `show` and `keys` examples are the tests. [`tests/examples.mjs`](tests/examples.mjs) gives them as JSON; see [`tests/README.md`](tests/README.md). Where an editor doesn't have a key or a kind of Markdown, leave that example out and say so.
+
+## Appendix A. Every kind of Markdown
+
+This is each kind of Markdown that [CommonMark](https://spec.commonmark.org), [GitHub](https://github.github.com/gfm/) and widely used extensions have, and the way it shows (section 4). An editor that supports a kind follows this. How the kind is written, and what counts as one, is for those specifications to say.
+
+### A.1 In a line
+
+| Kind | In the file | On screen, with the cursor elsewhere |
+|---|---|---|
+| Bold, italic | `**a**` `__a__` `*a*` `_a_` | the words, formatted |
+| Strikethrough, highlight | `~~a~~` `==a==` | the words, formatted |
+| Code | `` `a` `` | the code |
+| Link | `[a](address "title")` | the words |
+| Link with its address elsewhere | `[a][name]` `[a][]` `[a]` | the words, if the name has an address |
+| Address | `<https://example.com>` | the address |
+| Bare address | `https://example.com` | as written, and it can be followed |
+| Link to a note | `[[Note]]` `[[Note\|words]]` | the note's name, or the words |
+| Footnote | `[^1]` | the name, raised, if there is a footnote |
+| Formula | `$a^2$` | drawn |
+| Picture | `![a](address)` | an object (section 8) |
+| HTML around words | `<u>` `<sub>` `<sup>` `<kbd>` `<mark>` `<b>` `<i>` `<s>` | the words, formatted |
+| Line break | `<br>` | a new line |
+| Entity | `&copy;` `&#169;` | the character |
+| Escape | `\*` | the character, with or without its `\` |
+| Comment | `<!-- a -->` | as written, faint. Hiding it would leave it out |
+| Tag | `#tag` | as written, colored |
+
+```show
+a| _b_ ***c*** d => a b c d
+a| ~~b~~ ==c== d => a b c d
+a| `b` c => a b c
+a| [b](https://example.com "title") c => a b c
+a| [b][n] c⏎⏎[n]: https://example.com => a b c⏎⏎[n]: https://example.com
+a [b|][n] c⏎⏎[n]: https://example.com => a [b][n] c⏎⏎[n]: https://example.com
+a| <https://example.com> b => a https://example.com b
+a| https://example.com b => a https://example.com b
+a| [[Trip]] b => a Trip b
+a [[Trip]]| b => a [[Trip]] b
+|a[^1] b⏎⏎[^1]: c => a1 b⏎⏎[^1]: c
+a[^1]| b⏎⏎[^1]: c => a[^1] b⏎⏎[^1]: c
+H<sub>2</sub>O| => H2O
+a| <u>b</u> <kbd>K</kbd> c => a b K c
+a <u>b|</u> c => a <u>b</u> c
+a| <br> b => a ⏎ b
+a| &copy; b => a © b
+a &copy;| b => a &copy; b
+a| <!-- b --> c => a <!-- b --> c
+a| $5 and $6 => a $5 and $6
+```
+
+### A.2 At the start of a line
+
+| Kind | In the file | On screen |
+|---|---|---|
+| Heading | `# a` to `###### a` | larger |
+| Heading with a line under it | `a`, then `===` or `---` | larger. The line under it shows when the cursor touches the heading |
+| Bullet | `- a` `* a` `+ a` | a dot |
+| Number | `1. a` `1) a` | the number |
+| To-do | `- [ ] a` `- [x] a` | a box |
+| Quotation | `> a` | a bar |
+| Callout | `> [!NOTE]` | its name, which shows as written when the cursor touches it |
+| Footnote's text | `[^1]: a` | as written |
+| A link's address | `[name]: address` | as written |
+
+The next item keeps the mark the list has:
+
+```keys
+* a| [Enter] => * a⏎* |
++ a| [Enter] => + a⏎+ |
+1) a| [Enter] => 1) a⏎2) |
+> [!NOTE]⏎> a| [Enter] => > [!NOTE]⏎> a⏎> |
+```
+
+### A.3 Blocks
+
+| Kind | In the file | Way |
+|---|---|---|
+| Code | between ` ``` ` or `~~~`, of three or more | source block |
+| Code by indentation | four spaces before each line | source block that has no fences to hide |
+| Diagram | a `mermaid` code block | source block |
+| Formula | between `$$`, or a `math` code block | source block |
+| Line across | `---` `***` `___` | source block, drawn as a line |
+| Table | rows with `\|` | object |
+| Picture on its own line | `![a](address)` | object |
+| Properties | YAML between `---` at the start of the note | object |
+| Board | a `board` code block | object |
+| HTML block | `<details>`, `<div>` and others | source block, or as written |
+
+A block in a quotation or an item is the same kind of block, and is edited in the same way. The marks before its lines belong to the quotation or the item, and stay there.
+
+```keys
+---⏎|b [Backspace] => «---|⏎b
+> ```⏎> a|⏎> ``` [Enter] => > ```⏎> a⏎> |⏎> ```
+> ```⏎> a⏎> |b⏎> ``` [Backspace] => > ```⏎> a|b⏎> ```
+> ```⏎> a⏎> ```|⏎> b [Delete] => > ```⏎> a⏎> ```⏎> |b
+```

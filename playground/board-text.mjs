@@ -7,6 +7,7 @@ import { boardOf } from "./vendor/board/layout.mjs";
 
 const quote = (s) => '"' + s.replace(/["\\\n\r]/g, (c) => "\\" + (c === "\n" ? "n" : c === "\r" ? "r" : c)) + '"';
 const number = (n) => String(Math.round(n * 100) / 100 || 0);
+const point = ({ x, y }) => `${number(x)},${number(y)}`;
 const words = (line) => line.match(/(?:[^\s"]+=)?"(?:\\.|[^"\\])*"|\S+/g) ?? [];
 const pair = /^[+-]?[\d.]+,[+-]?[\d.]+$/,
   size = /^[\d.]+x[\d.]+$/;
@@ -72,9 +73,6 @@ export function arrange(source, boxes, options) {
   const { board } = boardOf(source, options),
     text = new Text(source),
     free = loose(board);
-  // A sequence diagram is laid out by its messages, and this playground leaves
-  // it to them.
-  if (board.flow === "sequence" && free.length) return source;
   for (const n of board.nodes) {
     const to = boxes.get(n.id);
     if (!to && !free.includes(n)) continue;
@@ -88,14 +86,22 @@ export function arrange(source, boxes, options) {
   if (free.length) {
     // Rows and columns have no more to place, and a line that went back round
     // the others keeps the sides it had.
-    for (const i of text.items) if (i.arrange || i.layout) text.changed.set(i.line, []);
+    for (const i of text.items) if (i.arrange) text.changed.set(i.line, []);
     text.edges((item, n) => {
       const hint = board.edges[n].hint;
-      if (!hint?.back) return undefined;
+      if (!hint?.back && !hint?.at) return undefined;
       const [from, arrow, to, ...rest] = words(item.written);
+      // A message of a sequence diagram is a line between two points from now on.
+      if (hint.at) {
+        const route = /^(?:elbow|sharp|straight|curve)$/.test(rest[0] ?? "") ? rest.shift() : "straight",
+          label = rest[0]?.startsWith('"') ? [rest.shift()] : [],
+          via = (hint.via ?? []).map((p) => "via=" + point(p));
+        return [point(hint.at[0]), arrow, point(hint.at[1]), route, ...label, ...via, ...rest].join(" ");
+      }
       const side = (end, name) => (/\.(?:top|left|bottom|right)/.test(end) || !name ? end : end + "." + name);
       return [side(from, hint.from), arrow, side(to, hint.to), ...rest].join(" ");
     });
+    for (const l of board.lifelines ?? []) text.added.push(`${l.from.node}.bottom -- ${point(l.to.at)} straight color=gray-mid dashed`);
   }
   return text.toString();
 }
@@ -159,7 +165,9 @@ export function add(source, kind, { x, y, w, h }, value = "", options) {
   let name = base;
   for (let i = 2; taken.has(name); i++) name = base + i;
   // The others stay where the layout had them.
-  const before = arrange(source, new Map(), options);
+  // A sequence diagram keeps its messages, which go under one another by
+  // themselves.
+  const before = boardOf(source, options).board.flow === "sequence" ? source : arrange(source, new Map(), options);
   const line = `${kind} ${name} ${number(x)},${number(y)} ${number(w)}x${number(h)} ${quote(value)}`;
   return { source: before === "" ? line : before.replace(/\n*$/, (end) => (end ? end + line : "\n" + line)), name };
 }

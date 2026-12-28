@@ -5,3 +5,4 @@ export { parser as markdown, GFM } from "@lezer/markdown";
 export { highlightCode, classHighlighter } from "@lezer/highlight";
 export { parser as javascript } from "@lezer/javascript";
 export { parser as python } from "@lezer/python";
+export { search, searchKeymap, searchPanelOpen } from "@codemirror/search";

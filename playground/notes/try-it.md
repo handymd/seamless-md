@@ -55,4 +55,4 @@ flowchart LR
 const shown = plan(text, cursor);
 ```
 
-> What this page can't draw, it shows as written.
+> What this page can't draw, it shows as written. The note "Every kind of Markdown", in the menu above, has the rest.

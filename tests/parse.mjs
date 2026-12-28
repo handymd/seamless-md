@@ -16,7 +16,7 @@ export function parse(text) {
     } else if (!kind && line.startsWith("```")) {
       kind = line.slice(3) || "text";
     } else if (!kind) {
-      section = /^#{2,3} ([\d.]*\d)/.exec(line)?.[1] ?? section;
+      section = /^#{2,3} (?:Appendix )?([A-Z]?[\d.]*\d|[A-Z](?=\. ))/.exec(line)?.[1] ?? section;
     }
   });
   return examples;

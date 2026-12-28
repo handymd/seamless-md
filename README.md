@@ -44,9 +44,14 @@ Then open http://127.0.0.1:4174/.
 
 - **The note** is on the left. Write in it, check a to-do, go through a table with the arrow keys, or click the board and drag a shape.
 - **The file** is on the right, with the lines your last edit changed. Write there too: it stands for another app that changes the same file.
+- **Every kind of Markdown**, in the first menu, is a note with all that the playground can show.
 - **Examples of the rules** opens each example of the specification. Press its keys yourself, or let the page press them.
 
-It is meant to be read as well: [`rules.mjs`](playground/rules.mjs) is what the keys do, [`board-text.mjs`](playground/board-text.mjs) is what each action on a board writes, and neither knows about the screen. It leaves some things out: properties, moving the shapes of a sequence diagram, and drawing a board, a table or a diagram that stands in a list or a quotation, which show as written.
+It is meant to be read as well: [`rules.mjs`](playground/rules.mjs) is what the keys do, [`board-text.mjs`](playground/board-text.mjs) is what each action on a board writes, and neither knows about the screen. It leaves some things out:
+
+- Headings and lists don't fold, and there is one cursor.
+- Blocks of HTML show as written, and so does a block on the same line as an item's mark, such as `` - ```js ``.
+- In a note's properties, only plain values can be edited. For names and lists, use the file on the right.
 
 ## Why write it down
 
@@ -59,12 +64,12 @@ Each kind of Markdown shows in one of five ways, and each way has its rules:
 | Way | Examples | Rules |
 |---|---|---|
 | Words | the text itself | |
-| Marks in a line | bold, links, code in a line | [section 5](SPEC.md#5-marks-in-a-line) |
-| Marks that start a line | headings, lists, to-dos | [section 6](SPEC.md#6-marks-that-start-a-line) |
-| Source blocks | code blocks, Mermaid diagrams | [section 7](SPEC.md#7-source-blocks) |
-| Objects | tables, pictures, boards | [section 8](SPEC.md#8-objects), and [section 9](SPEC.md#9-boards) for boards |
+| Marks in a line | bold, links, formulas, footnotes | [section 5](SPEC.md#5-marks-in-a-line) |
+| Marks that start a line | headings, lists, to-dos, quotations | [section 6](SPEC.md#6-marks-that-start-a-line) |
+| Source blocks | code blocks, Mermaid diagrams, formulas | [section 7](SPEC.md#7-source-blocks) |
+| Objects | tables, pictures, properties, boards | [section 8](SPEC.md#8-objects), and [section 9](SPEC.md#9-boards) for boards |
 
-The rest is about [the file](SPEC.md#10-the-file), [undo](SPEC.md#11-undo), [keeping the page still](SPEC.md#12-keeping-the-page-still) and [touch](SPEC.md#13-touch-and-pen).
+[Appendix A](SPEC.md#appendix-a-every-kind-of-markdown) goes through every kind of [CommonMark](https://commonmark.org) and [GitHub's Markdown](https://github.github.com/gfm/), and what many notes add to them, one by one. The rest is about [the file](SPEC.md#10-the-file), [undo](SPEC.md#11-undo), [keeping the page still](SPEC.md#12-keeping-the-page-still) and [touch](SPEC.md#13-touch-and-pen).
 
 ## Implementing it
 
@@ -72,7 +77,7 @@ There are [three levels](SPEC.md#16-conformance): **text**, **objects** and **bo
 
 | Name | Level | License |
 |---|---|---|
-| [handy.md](https://handy.md), a notes app | boards | closed source |
+| [handy.md](https://handy.md), a notes app | boards, but for [two examples](SPEC.md#a3-blocks) about a code block in a quotation | closed source |
 | [The playground](playground/), an example | boards, except what it [leaves out](#playground) | Apache 2.0 |
 
 ## How it changes

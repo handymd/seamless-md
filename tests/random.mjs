@@ -6,8 +6,9 @@
 import { readFileSync } from "node:fs";
 import { EditorState } from "../playground/vendor/codemirror.mjs";
 import { rules, keys, typed, noteIn, blocksOf } from "../playground/rules.mjs";
+import { isObject } from "../playground/markdown.mjs";
 
-const notes = ["try-it", "cat"].map((n) => readFileSync(new URL(`../playground/notes/${n}.md`, import.meta.url), "utf8"));
+const notes = ["try-it", "kinds", "cat"].map((n) => readFileSync(new URL(`../playground/notes/${n}.md`, import.meta.url), "utf8"));
 notes.push(`1. a
 2. b
    - c
@@ -32,11 +33,25 @@ A-->B
 ![p](q)
 ***a** b* \`c\` ~~d ==e==~~
 
+10. ten
+
+    \`\`\`board
+    rect b
+    \`\`\`
+
+    \$\$x\$\$
+11. eleven
+
+> 1. a
+>
+>    | a | b |
+>    |-|-|
+
 | a | b |
 |-|-|
 | 1 | 2 |
 below`);
-const TYPES = ["a", " ", "*", "#", "-", "`", "|", "1", ".", "[", "]", ">", "中"];
+const TYPES = ["a", " ", "*", "#", "-", "`", "|", "1", ".", "[", "]", ">", "$", "中"];
 
 let seed = Number(process.argv[2] ?? 1) * 7919;
 const runs = Number(process.argv[3] ?? 1000);
@@ -66,7 +81,7 @@ for (let run = 0; run < runs && failed < 10; run++) {
       { head, empty } = before.selection.main;
     if (random(3) === 0) {
       const c = TYPES[random(TYPES.length)];
-      halfTyped ||= "`|".includes(c);
+      halfTyped ||= "`|$-".includes(c);
       pressed.push(c);
       editor.dispatch(state.update(typed(state, c) ?? { ...state.replaceSelection(c), userEvent: "input.type" }));
     } else if (random(6) === 0) {
@@ -102,7 +117,7 @@ function check(before, state, key, head, empty, halfTyped) {
     // The cursor is where it can be seen (6.1, 8.1).
     const prefix = noteIn(state).prefixes.get(state.doc.lineAt(main.head).from);
     if (prefix && main.head < prefix.to) return "the cursor is in the marks that start a line";
-    if (blocksOf(state).some((b) => /board|table/.test(b.kind) && b.from <= main.head && main.head <= b.to)) return "the cursor is in an object's source";
+    if (blocksOf(state).some((b) => isObject(b) && b.from <= main.head && main.head <= b.to)) return "the cursor is in an object's source";
   }
   // Going somewhere changes nothing, but for a new line at the note's edge.
   if (/Arrow/.test(key) && !state.doc.eq(before.doc) && change !== 1) return "an arrow key changed the text";
@@ -113,11 +128,14 @@ function check(before, state, key, head, empty, halfTyped) {
       all = blocksOf(before),
       here = all.find((b) => b.from <= head && head <= b.to);
     if (here && (forward ? head < here.to : head > here.from)) return null; // in the block: its text
-    if (/[`~]{2}/.test(line.text) && head !== (forward ? line.to : line.from)) return null;
-    const now = new Set(blocksOf(state).map((b) => `${b.kind} ${b.from} ${b.to}`));
+    if (/[`~$]{2}/.test(line.text) && head !== (forward ? line.to : line.from)) return null;
+    // What a block says, but for the spaces before its lines.
+    const says = (b) => `${b.kind} ${b.source?.replace(/^\s+/gm, "") ?? b.rows?.length}`,
+      now = blocksOf(state).map(says);
     for (const b of all) {
-      const by = b.from >= head ? change : 0;
-      if (b !== here && !now.has(`${b.kind} ${b.from + by} ${b.to + by}`)) return `a ${b.kind} went`;
+      const at = now.indexOf(says(b));
+      if (at >= 0) now.splice(at, 1);
+      else if (b !== here) return `a ${b.kind} went`;
     }
   }
   return null;

@@ -83,7 +83,8 @@ header a {
   color: var(--soft);
   text-decoration: none;
 }
-header a:hover {
+header a:hover,
+header strong a {
   color: var(--ink);
 }
 header select {
@@ -233,6 +234,64 @@ section {
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
+.md-u {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.md-sub,
+.md-sup,
+.md-footnote {
+  font-size: 0.72em;
+  line-height: 0;
+  vertical-align: super;
+}
+.md-sub {
+  vertical-align: sub;
+}
+.md-small {
+  font-size: 0.85em;
+}
+.md-footnote,
+.md-note,
+.is-address {
+  color: var(--accent);
+}
+.md-kbd {
+  padding: 0.08em 0.4em;
+  border: 1px solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--panel);
+  font-size: 0.86em;
+}
+.md-callout {
+  font-weight: 650;
+  color: var(--accent);
+}
+.is-comment,
+.is-definition {
+  color: var(--faint);
+}
+.is-html,
+.cm-line.is-code,
+.cm-line.is-comment {
+  font: 14px/23px ui-monospace, Menlo, Consolas, monospace;
+}
+#note .underline {
+  font-size: 12px;
+  line-height: 14px;
+}
+.md-formula math {
+  font-size: 1.05em;
+}
+.formula .drawn {
+  padding: 10px 0;
+  overflow-x: auto;
+  cursor: text;
+}
+.formula math {
+  font-size: 1.15em;
+}
 #note .h1 {
   font-size: 1.75em;
   line-height: 1.3;
@@ -307,10 +366,33 @@ section {
   border-radius: 8px;
 }
 
+/* What is drawn in a quotation or an item starts where its words do. */
+#note .object.quote,
+#note .diagram.quote,
+#note .formula.quote {
+  color: inherit;
+}
 #note .code {
   font: 14px/23px ui-monospace, Menlo, Consolas, monospace;
   background: var(--panel);
   padding: 0 16px;
+}
+#note .code.item,
+#note .code.quote,
+#note .code.quote.first,
+#note .code.quote.last {
+  --left: calc(var(--in, 0px) + var(--depth, 0) * 28px);
+  color: inherit;
+  padding-left: calc(var(--left) + 16px);
+  border-radius: 0;
+  background:
+    linear-gradient(var(--panel), var(--panel)) var(--left) 0 / 100% 100% no-repeat,
+    repeating-linear-gradient(90deg, var(--rule) 0 3px, transparent 3px 18px) 0 0 / var(--in, 0px) 100% no-repeat;
+}
+.code .sign {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
 }
 #note .code.first {
   border-radius: 10px 10px 0 0;
@@ -395,6 +477,7 @@ section {
 
 /* Tables */
 .object {
+  display: flow-root; /* the bar of a quotation goes along its margins too */
   cursor: default;
 }
 .table {
@@ -422,6 +505,28 @@ section {
 .table td:empty::after,
 .table th:empty::after {
   content: "\200b";
+}
+.table .fixed {
+  white-space: pre-wrap;
+  color: var(--soft);
+  cursor: default;
+}
+.table.properties {
+  margin-bottom: 24px;
+}
+.properties table {
+  width: auto;
+  min-width: 50%;
+}
+.properties th {
+  width: 1%;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--soft);
+}
+.properties th,
+.properties td {
+  padding: 5px 12px;
 }
 .table .cm-editor {
   height: auto;
@@ -580,6 +685,37 @@ section {
 }
 .swatch.none {
   background: linear-gradient(135deg, transparent 46%, var(--bad) 46% 54%, transparent 54%) !important;
+}
+
+/* Finding */
+#note .cm-panels {
+  color: inherit;
+  background: var(--panel);
+  border-color: var(--rule);
+}
+#note .cm-search {
+  padding: 8px 30px 8px 12px;
+}
+#note .cm-search .cm-button,
+#note .cm-search label {
+  font-size: 13px;
+}
+#note .cm-search input:not([type="checkbox"]) {
+  font: inherit;
+  color: inherit;
+  background: var(--page);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+#note .cm-search .cm-button {
+  color: inherit;
+  background: var(--page);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+#note .cm-searchMatch {
+  background: var(--changed);
 }
 
 @media (max-width: 900px) {

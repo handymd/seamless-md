@@ -7,6 +7,7 @@
   },
   "scripts": {
     "start": "node playground/serve.mjs",
-    "test": "node tests/playground.mjs && node tests/board.mjs && node tests/random.mjs"
+    "site": "node site/build.mjs",
+    "test": "node tests/playground.mjs && node tests/board.mjs && node tests/cells.mjs && node tests/random.mjs"
   }
 }

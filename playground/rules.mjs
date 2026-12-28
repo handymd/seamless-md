@@ -6,7 +6,7 @@
 import {
   EditorState, EditorSelection, StateField, StateEffect, findClusterBreak, history, undo, redo, isolateHistory,
 } from "./vendor/codemirror.mjs";
-import { read, readCell } from "./markdown.mjs";
+import { read, readCell, isObject, isDrawn } from "./markdown.mjs";
 
 const { cursor, range } = EditorSelection;
 
@@ -27,12 +27,13 @@ export const noteIn = (state) => noteOf(state.doc, state.field(look).cell);
 //             NOTHING when nothing was open
 //   source    the source view (14)
 //   open      the object being edited: { from, cell, at }
-//   raw       where a table being typed is, which shows as text until the
-//             cursor leaves it
+//   raw       where a table or properties being typed are, which show as text
+//             until the cursor leaves them
+//   finding   the panel for finding is open
 //   cell      the text is a table's cell, where nothing starts a line
 export const setLook = StateEffect.define();
 export const NOTHING = EditorSelection.create([cursor(0)]);
-export const FIRST = { focused: true, touched: true, pressing: null, source: false, open: null, raw: null, cell: false };
+export const FIRST = { focused: true, touched: true, pressing: null, source: false, open: null, raw: null, finding: false, cell: false };
 export const look = StateField.define({
   create: () => FIRST,
   update(value, tr) {
@@ -48,7 +49,7 @@ export const look = StateField.define({
     // The object that was open is gone, or can't be told from another (9.5.3).
     if (next.open && !noteOf(tr.newDoc).blocks.some((b) => b.from === next.open.from && isObject(b))) next = { ...next, open: null };
     if (next.raw !== null) {
-      const b = noteOf(tr.newDoc).blocks.find((b) => b.kind === "table" && b.from === next.raw),
+      const b = noteOf(tr.newDoc).blocks.find((b) => isTyped(b) && b.from === next.raw),
         { head } = tr.newSelection.main;
       if (!b || head < b.from || head > b.to) next = { ...next, raw: null };
     }
@@ -56,8 +57,9 @@ export const look = StateField.define({
   },
 });
 
-const isObject = (b) => b.kind === "board" || b.kind === "table";
-const isDrawn = (b) => b.kind !== "code";
+
+// isTyped says whether a block is an object one can type out, sign by sign.
+const isTyped = (b) => b.kind === "table" || b.kind === "properties";
 
 // blocksOf are the blocks of a note. In the source view there are none.
 export function blocksOf(state) {
@@ -76,25 +78,27 @@ export const selectedBlock = (state) => blocksOf(state).find((b) => isDrawn(b) &
 // opener gives a function that says whether something from one place to another
 // is touched: by the cursor, or by either end of a selection.
 export function opener(state) {
-  const { focused, touched, pressing, open } = state.field(look);
-  if (!focused || !touched || open || pressing === NOTHING || state.readOnly) return () => false;
+  const { focused, finding, touched, pressing, open } = state.field(look);
+  if (!(focused || finding) || !touched || open || pressing === NOTHING || state.readOnly) return () => false;
   const ends = (pressing ?? state.selection).ranges.flatMap((r) => (r.empty ? [r.head] : [r.anchor, r.head]));
   return (from, to) => ends.some((p) => from <= p && p <= to);
 }
 export function isOpen(state, block) {
   return !isObject(block) && opener(state)(block.from, block.to) && !(isDrawn(block) && exactly(state.field(look).pressing?.main ?? state.selection.main, block));
 }
-// hidden are the marks in lines that don't show.
-export function hidden(state) {
+// closed are the elements in lines that the cursor doesn't touch. Some show as
+// something else, and of the others only the marks hide.
+export function closed(state) {
   if (state.field(look).source) return [];
   const touches = opener(state);
-  return noteIn(state).inlines.filter((e) => !touches(e.from, e.to)).flatMap((e) => e.marks);
+  return noteIn(state).inlines.filter((e) => !touches(e.from, e.to));
 }
 // shown is the text of the note as it reads on screen, for the `show` examples.
 export function shown(state) {
   let text = state.doc.toString();
-  for (const [from, to] of hidden(state).sort((a, b) => b[0] - a[0])) text = text.slice(0, from) + text.slice(to);
-  return text;
+  const marks = closed(state).filter((e) => e.draws === undefined).flatMap((e) => e.marks.map((m) => [...m, e.shows ?? ""]));
+  for (const [from, to, shows] of marks.sort((a, b) => b[0] - a[0])) text = text.slice(0, from) + shows + text.slice(to);
+  return text.replaceAll("\n", "⏎");
 }
 
 // ---- Where the cursor may stand (5.2, 6.1, 8.1) ----
@@ -133,9 +137,10 @@ const settled = EditorState.transactionFilter.of((tr) => {
     { head } = tr.newSelection.main;
   let raw = now.raw;
   const more = {};
-  // A table is text until the person who types it has left it.
+  // A table is text until the person who types it has left it, and so are
+  // properties.
   if (tr.isUserEvent("input.type") && raw === null) {
-    const b = note.blocks.find((b) => b.kind === "table" && b.from <= head && head <= b.to);
+    const b = note.blocks.find((b) => isTyped(b) && b.from <= head && head <= b.to);
     if (b && !blockAt(tr.startState, tr.startState.selection.main.head)) {
       raw = b.from;
       more.effects = setLook.of({ raw });
@@ -148,6 +153,8 @@ const settled = EditorState.transactionFilter.of((tr) => {
 
 // ---- Taking text away (5.3, 7.5) ----
 
+const isSource = (b) => !isObject(b) && b.kind !== "rule";
+
 // cut takes the text between two places out, and puts `insert` there. An element
 // that is cut into keeps its marks, and one with no words left goes with them.
 function cut(state, lo, hi, insert = "") {
@@ -155,16 +162,17 @@ function cut(state, lo, hi, insert = "") {
     gone = new Uint8Array(text.length + 1).fill(1, lo, hi);
   for (const e of inlines.toSorted((a, b) => a.to - a.from - (b.to - b.from))) {
     if (e.to <= lo || e.from >= hi || (lo <= e.from && e.to <= hi)) continue;
+    if (!e.words) continue; // it shows as written when it is cut into
     if (e.marks.some(([from, to]) => from <= lo && hi <= to)) continue; // only part of a mark that shows
-    const words = gone.subarray(e.marks[0][1], e.marks[1]?.[0] ?? e.to);
+    const words = gone.subarray(...e.words);
     if (insert || words.includes(0)) for (const m of e.marks) gone.fill(0, ...m);
     else gone.fill(1, e.from, e.to);
   }
   for (const b of blocksOf(state)) {
-    const source = b.kind === "code" || b.kind === "diagram";
+    const source = isSource(b);
     // The fences of a block that is cut into stay, on lines of their own.
     if (source && lo < b.from && b.from < hi && hi < b.to) gone.fill(0, b.from - 1, b.body[0]);
-    if (source && b.closed && b.from < lo && lo <= b.to && b.to < hi) gone.fill(0, text.lastIndexOf("\n", b.to - 1), b.to + 1);
+    if (source && b.closed && b.from < lo && lo <= b.to && b.to < hi) gone.fill(0, b.lines.length > 1 ? text.lastIndexOf("\n", b.to - 1) : b.body[1], b.to + 1);
     if (lo === b.to && hi > lo) gone[lo] = 0;
     if (hi === b.from && lo < hi && lo > 0 && text[lo - 1] !== "\n") gone[hi - 1] = 0;
   }
@@ -223,9 +231,11 @@ const selectBlock = (b) => ({ selection: range(b.from, b.to), scrollIntoView: tr
 const goTo = (pos) => ({ selection: cursor(pos), scrollIntoView: true, userEvent: "select" });
 
 // beside puts the cursor on the line before or after a block, and makes one if
-// the note starts or ends with it (8.2.4).
+// the note starts or ends with it (8.2.4). Nothing goes before properties, which
+// only count at the start.
 export function beside(state, block, forward) {
   const { doc } = state;
+  if (!forward && block.kind === "properties") return {};
   if (forward ? block.to < doc.length : block.from > 0) return stepTo(state, forward ? block.to + 1 : block.from - 1, forward);
   return forward
     ? { changes: { from: block.to, insert: "\n" }, selection: cursor(block.to + 1), scrollIntoView: true, userEvent: "input" }
@@ -235,10 +245,14 @@ export function beside(state, block, forward) {
 // object is selected, and a source block opens.
 function stepTo(state, pos, forward) {
   const b = blockAt(state, pos);
-  if (b?.kind === "table") return openCell(b, forward ? 0 : b.rows.length - 1, forward ? 0 : b.rows[0].cells.length - 1, forward ? "start" : "end");
+  const cell = b?.rows && cellsOf(b).at(forward ? 0 : -1);
+  if (cell) return openCell(b, ...cell, forward ? "start" : "end");
   if (b && isObject(b)) return selectBlock(b);
   return goTo(Math.max(pos, prefixAt(state, pos)?.to ?? 0));
 }
+// cellsOf are the places in a table or in properties that can be written in, in
+// the order one goes through them: [row, column].
+export const cellsOf = (b) => b.rows.flatMap((r, i) => r.cells.flatMap((c, j) => (c?.fixed ? [] : [[i, j]])));
 export const openCell = (b, row, column, at) => ({
   selection: range(b.from, b.to),
   effects: setLook.of({ open: { from: b.from, cell: [row, column], at } }),
@@ -271,6 +285,22 @@ const horizontal = (forward, extend) => (state) => {
     const b = blockAt(state, to);
     if (b && isObject(b)) to = forward ? b.to : b.from;
     else to = Math.max(to, prefixAt(state, to)?.to ?? 0);
+  }
+  return extend ? { selection: range(main.anchor, to), scrollIntoView: true, userEvent: "select" } : goTo(to);
+};
+
+// toBoundary goes to the start or the end of the line on screen. Where only marks
+// that don't show are left up to the edge of the text's line, it goes past them,
+// so that what is typed there isn't bold.
+const toBoundary = (forward, extend) => (state, view) => {
+  const { main } = state.selection;
+  if (selectedBlock(state)) return null;
+  const line = state.doc.lineAt(main.head),
+    edge = forward ? line.to : Math.max(line.from, prefixAt(state, line.from)?.to ?? 0);
+  let to = view?.moveToLineBoundary?.(main, forward).head ?? edge;
+  for (let went = true; went && to !== edge; ) {
+    const mark = closed(state).flatMap((e) => e.marks).find(([a, b]) => (forward ? a <= to && to < b : a < to && to <= b));
+    if ((went = !!mark)) to = mark[forward ? 1 : 0];
   }
   return extend ? { selection: range(main.anchor, to), scrollIntoView: true, userEvent: "select" } : goTo(to);
 };
@@ -319,7 +349,14 @@ const removal = (forward, one) => (state) => {
     line = doc.lineAt(at),
     prefix = prefixAt(state, at),
     first = Math.max(line.from, prefix?.to ?? 0);
-  if (!forward && prefix && prefix.to > line.from && at === first) return follow(state, unmark(prefix));
+  if (!forward && prefix && !prefix.block && prefix.to > line.from && at === first) {
+    const spec = unmark(prefix),
+      last = prefix.marks.at(-1),
+      item = last ? last.item : prefix.item;
+    // A block further on that only stood there as part of the item comes along.
+    if (item && lost(state, spec)) spec.changes = [spec.changes, ...outdent(state, item, line.number + 1)];
+    return follow(state, spec);
+  }
   if (forward ? at < line.to : at > first) {
     const p = noteIn(state).pictures.find((p) => (forward ? p.from : p.to) === at);
     if (p) return { selection: range(p.from, p.to), userEvent: "select" };
@@ -334,11 +371,35 @@ const removal = (forward, one) => (state) => {
   if (b && b.from !== here?.from) return isDrawn(b) ? selectBlock(b) : goTo(next);
   if (here && !b && isEdge(state, at, forward)) return goTo(Math.max(next, prefixAt(state, next)?.to ?? 0));
   const [from, to] = forward ? [at, Math.max(next, prefixAt(state, next)?.to ?? 0)] : [next, at];
-  return follow(state, { changes: { from, to }, selection: cursor(from), scrollIntoView: true, userEvent: "delete" });
+  const spec = { changes: { from, to }, selection: cursor(from), scrollIntoView: true, userEvent: "delete" };
+  const joined = noteIn(state).prefixes.get(forward ? next : line.from)?.marks.at(-1)?.item;
+  if (joined && lost(state, spec, here)) spec.changes = [spec.changes, ...outdent(state, joined, doc.lineAt(joined.from).number + 1)];
+  // The line above may take a block in, as HTML does up to the next empty line.
+  const gone = lost(state, spec, here);
+  if (gone) return isDrawn(gone) ? selectBlock(gone) : goTo(gone.lines[0].lead);
+  return follow(state, spec);
 };
+// lost gives a block that a change elsewhere would make into something else.
+function lost(state, { changes }, except) {
+  const set = state.changes(changes),
+    after = new Set(read(set.apply(state.doc).toString()).blocks.map((b) => `${b.kind} ${b.to}`));
+  return blocksOf(state).find((b) => b !== except && !after.has(`${b.kind} ${set.mapPos(b.to)}`));
+}
+// outdent takes what an item puts before its lines away, from a line on.
+function outdent(state, item, n) {
+  const { doc } = state,
+    column = item.mark - item.from,
+    out = [];
+  for (; n <= doc.lines && doc.line(n).from < item.to; n++) {
+    const line = doc.line(n),
+      spaces = /^ */.exec(line.text.slice(column, item.content))[0].length;
+    if (spaces) out.push({ from: line.from + column, to: line.from + column + spaces });
+  }
+  return out;
+}
 const isEdge = (state, at, forward) => {
   const b = blockAt(state, at);
-  return forward ? at === b.to : at === b.from;
+  return forward ? at === b.to : at <= b.lines[0].lead;
 };
 const oneCharacter = (state, at, forward) => clusterAt(state, at, forward);
 const oneWord = (state, at, forward, first) => {
@@ -367,17 +428,25 @@ function unmark(prefix) {
   return { changes: { from, to: prefix.to }, selection: cursor(from), scrollIntoView: true, userEvent: "delete" };
 }
 
+const SPLITS = new Set(["strong", "em", "strike", "highlight", "code", "u", "sub", "sup", "kbd", "small"]);
 const enter = (state) => {
   const { main } = state.selection,
     { doc } = state,
     chosen = selectedBlock(state);
-  if (chosen) return { changes: { from: chosen.to, insert: "\n" }, selection: cursor(chosen.to + 1), scrollIntoView: true, userEvent: "input" };
+  if (chosen) return typed(state, "");
   if (!main.empty) return follow(state, cut(state, main.from, main.to, "\n"));
   const at = main.head,
     line = doc.lineAt(at),
     prefix = prefixAt(state, at),
+    { text } = noteIn(state),
     put = (insert, from = at, to = at) => ({ changes: { from, to, insert }, selection: cursor(from + insert.length), scrollIntoView: true, userEvent: "input" });
-  if (!prefix || blockAt(state, at)) return put("\n" + (blockAt(state, at)?.kind === "code" ? /^[ \t]*/.exec(line.text.slice(0, at - line.from))[0] : ""));
+  const b = blockAt(state, at);
+  if (b) return put("\n" + b.indent + (isSource(b) ? /^[ \t]*/.exec(line.text.slice((prefix?.to ?? line.from) - line.from, at - line.from))[0] : ""));
+  // An element that is split goes on in the next line, with marks of its own (5.4).
+  const split = noteIn(state).inlines.filter((e) => SPLITS.has(e.kind) && e.words[0] < at && at < e.words[1]),
+    shut = split.toReversed().map((e) => text.slice(...e.marks[1])).join(""),
+    again = split.map((e) => text.slice(...e.marks[0])).join("");
+  if (!prefix) return put(shut + "\n" + again);
   const last = prefix.marks.at(-1);
   if (prefix.to === line.to && last && last.kind !== "heading") {
     // An empty item ends the list, or goes up a level.
@@ -385,10 +454,9 @@ const enter = (state) => {
   }
   if (last?.kind === "heading") {
     if (at === prefix.to && at < line.to) return { changes: { from: line.from, insert: "\n" }, selection: cursor(at + 1), userEvent: "input" };
-    return put("\n");
+    return put(shut + "\n" + again);
   }
   // The next line starts as this one does.
-  const { text } = noteIn(state);
   let next = "",
     from = line.from;
   for (const m of prefix.marks) {
@@ -400,12 +468,8 @@ const enter = (state) => {
     from = m.to;
   }
   next += text.slice(from, prefix.to);
-  // An element that is split goes on in the next item, with marks of its own.
-  const split = prefix.marks.length ? noteIn(state).inlines.filter((e) => e.kind !== "link" && e.marks.length > 1 && e.marks[0][1] < at && at < e.marks[1][0]) : [];
-  const close = split.toReversed().map((e) => text.slice(...e.marks[1])).join(""),
-    open = split.map((e) => text.slice(...e.marks[0])).join("");
   const spaces = /^ */.exec(text.slice(at, line.to))[0].length;
-  return follow(state, put(close + "\n" + next + open, at, at + spaces));
+  return follow(state, put(shut + "\n" + next + again, at, at + spaces));
 };
 
 // shift moves an item one level down or up, with the items under it (6.4).
@@ -414,7 +478,8 @@ const shift = (deeper) => (state) => {
     note = noteIn(state),
     { main } = state.selection,
     b = blockAt(state, main.head);
-  if (b?.kind === "code") return deeper ? { ...state.replaceSelection("  "), userEvent: "input" } : {};
+  if (selectedBlock(state)) return {};
+  if (b && isSource(b)) return deeper ? { ...state.replaceSelection("  "), userEvent: "input" } : {};
   const mark = prefixAt(state, main.head)?.marks.find((m) => m.kind === "item"),
     item = mark?.item;
   if (!item || state.field(look).source) return null;
@@ -478,7 +543,11 @@ export function typed(state, text) {
   if (state.field(look).source) return null;
   const chosen = selectedBlock(state),
     { main } = state.selection;
-  if (chosen) return { changes: { from: chosen.to, insert: "\n" + text }, selection: cursor(chosen.to + 1 + text.length), scrollIntoView: true, userEvent: "input" };
+  if (chosen) {
+    // In a quotation or an item it stays in there (8.2.6).
+    const insert = ("\n" + text).replaceAll("\n", "\n" + chosen.indent);
+    return { changes: { from: chosen.to, insert }, selection: cursor(chosen.to + insert.length), scrollIntoView: true, userEvent: "input" };
+  }
   return main.empty ? null : follow(state, cut(state, main.from, main.to, text));
 }
 
@@ -503,7 +572,7 @@ export function check(state, box) {
 // to-do.
 const use = (state) => {
   const b = selectedBlock(state);
-  if (b?.kind === "table") return openCell(b, 0, 0, "start");
+  if (b?.rows) return cellsOf(b).length ? openCell(b, ...cellsOf(b)[0], "start") : {};
   if (b?.kind === "board") return openBoard(b);
   if (b) return goTo(b.body?.[0] ?? b.from);
   const task = prefixAt(state, state.selection.main.head)?.marks.find((m) => m.kind === "task");
@@ -525,6 +594,10 @@ export const keys = [
   both("ArrowRight", (extend) => horizontal(true, extend)),
   both("ArrowUp", (extend) => vertical(false, extend)),
   both("ArrowDown", (extend) => vertical(true, extend)),
+  both("Home", (extend) => toBoundary(false, extend)),
+  both("End", (extend) => toBoundary(true, extend)),
+  { ...both("Mod-ArrowLeft", (extend) => toBoundary(false, extend)), key: undefined, mac: "Mod-ArrowLeft" },
+  { ...both("Mod-ArrowRight", (extend) => toBoundary(true, extend)), key: undefined, mac: "Mod-ArrowRight" },
   { key: "Backspace", run: command(removal(false, oneCharacter)), shift: command(removal(false, oneCharacter)) },
   { key: "Delete", run: command(removal(true, oneCharacter)) },
   { key: "Mod-Backspace", mac: "Alt-Backspace", run: command(removal(false, oneWord)) },
