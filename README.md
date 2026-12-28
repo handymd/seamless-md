@@ -2,7 +2,7 @@
 
 **A specification of how Markdown is edited when you write in the formatted text itself, and the file stays plain Markdown.**
 
-[Specification](SPEC.md) · [Playground](#playground) · [Tests](tests/README.md) · [Board format](https://github.com/handymd/board) · [handy.md](https://handy.md)
+[Specification](SPEC.md) · [Playground](https://handymd.github.io/seamless-md/playground/) · [Tests](tests/README.md) · [Board format](https://github.com/handymd/board) · [handy.md](https://handy.md)
 
 > **Status: draft of version 1.** Details can change until version 1 is published.
 
@@ -32,13 +32,7 @@ A drawing works the same way. A [board](https://github.com/handymd/board) is lin
 
 ## Playground
 
-A small editor that follows the specification, with the file beside it. With [Node.js](https://nodejs.org) 22 or later and nothing to install:
-
-```sh
-node playground/serve.mjs
-```
-
-Then open http://127.0.0.1:4174/.
+**[Open the playground](https://handymd.github.io/seamless-md/playground/)**: a small editor that follows the specification, with the file beside it. What you write there stays in the page and is gone when you close it.
 
 ![The playground: the formatted note on the left, with a board being edited, and its Markdown file on the right, where one line is highlighted](playground/playground.png)
 
@@ -46,6 +40,8 @@ Then open http://127.0.0.1:4174/.
 - **The file** is on the right, with the lines your last edit changed. Write there too: it stands for another app that changes the same file.
 - **Every kind of Markdown**, in the first menu, is a note with all that the playground can show.
 - **Examples of the rules** opens each example of the specification. Press its keys yourself, or let the page press them.
+
+To run it on your computer, with [Node.js](https://nodejs.org) 22 or later and nothing to install, start `node playground/serve.mjs` and open http://127.0.0.1:4174/.
 
 It is meant to be read as well: [`rules.mjs`](playground/rules.mjs) is what the keys do, [`board-text.mjs`](playground/board-text.mjs) is what each action on a board writes, and neither knows about the screen. It leaves some things out:
 
