@@ -1,0 +1,19 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "esbuild codemirror.mjs pele.mjs --bundle --format=esm --minify --legal-comments=none --outdir=.. --out-extension:.js=.mjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.5",
+    "@lezer/highlight": "1.2.5",
+    "@lezer/javascript": "1.5.8",
+    "@lezer/markdown": "1.8.3",
+    "@lezer/python": "1.1.22",
+    "pele": "1.13.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

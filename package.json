@@ -1,0 +1,12 @@
+{
+  "name": "seamless-md",
+  "private": true,
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node playground/serve.mjs",
+    "test": "node tests/playground.mjs && node tests/board.mjs && node tests/random.mjs"
+  }
+}

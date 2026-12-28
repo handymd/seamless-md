@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'"
+  />
+  <title>Seamless Markdown playground</title>
+  <link rel="stylesheet" href="style.css" />
+  <header>
+    <strong>Seamless Markdown</strong>
+    <a href="../SPEC.md" target="_blank">Specification</a>
+    <span class="gap"></span>
+    <select id="notes" aria-label="Note">
+      <option value="try-it">Try it here</option>
+      <option value="cat">Should I get a cat?</option>
+      <option value="empty">An empty note</option>
+    </select>
+    <select id="examples" aria-label="Examples from the specification"></select>
+    <button id="source" type="button" aria-pressed="false">Source</button>
+    <button id="theme" type="button"></button>
+  </header>
+  <main>
+    <section class="note">
+      <div id="example" hidden>
+        <p id="ask"></p>
+        <button id="run" type="button"></button>
+        <button id="next" type="button">Next</button>
+        <button id="all" type="button">Run all</button>
+        <button id="done" type="button" aria-label="Close the examples">×</button>
+      </div>
+      <div id="note"></div>
+    </section>
+    <section class="file">
+      <h2>The file <span id="last" role="status"></span></h2>
+      <div id="file"></div>
+    </section>
+  </main>
+  <script type="module" src="playground.mjs"></script>
+</html>
