@@ -1,6 +1,6 @@
 # Seamless Markdown: how it is edited
 
-**Status:** draft of version 1, 2026-12-28. The [playground](playground/) passes every example, and [handy.md](https://handy.md) all but two, about the edges of a code block in a quotation ([A.3](#a3-blocks)). Details can change until version 1 is published.
+**Status:** draft of version 1, 2026-12-28. The [playground](playground/) and the development version of [handy.md](https://handy.md) pass every example. Details can change until version 1 is published.
 
 **Contents**
 
