@@ -1,6 +1,6 @@
 # Seamless Markdown: how it is edited
 
-**Status:** draft of version 1, 2026-12-28. The [playground](playground/) passes every example. The development version of [handy.md](https://handy.md) passes all but the two in [section 8.4](#84-objects-made-of-text). Details can change until version 1 is published.
+**Status:** draft of version 1, 2026-12-28. The [playground](playground/) and the development version of [handy.md](https://handy.md) pass every example. Details can change until version 1 is published.
 
 **Contents**
 

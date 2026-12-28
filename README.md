@@ -94,7 +94,7 @@ There are [three levels](SPEC.md#16-conformance): **text**, **objects** and **bo
 
 | Name | Level | License |
 |---|---|---|
-| [handy.md](https://handy.md), a notes app | boards, in its development version, except [writing right under a table](SPEC.md#84-objects-made-of-text) | closed source |
+| [handy.md](https://handy.md), a notes app | boards, in its development version | closed source |
 | [The playground](playground/), an example | boards, except what it [leaves out](#playground) | Apache 2.0 |
 
 ## How it changes
