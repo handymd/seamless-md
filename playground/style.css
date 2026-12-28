@@ -160,6 +160,26 @@ section {
   vertical-align: text-bottom;
 }
 
+/* What the cursor is in */
+#where {
+  margin: 0;
+  /* Two lines, so that the note doesn't move when it says more. */
+  min-height: calc(2 * 1.5em + 21px);
+  padding: 10px 20px;
+  line-height: 1.5;
+  color: var(--soft);
+  background: var(--panel);
+  border-top: 1px solid var(--rule);
+}
+#where strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+#where a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
 /* The examples */
 #example {
   display: flex;

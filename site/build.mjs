@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL("..", import.meta.url)),
   out = process.argv[2] ?? join(root, "_site"),
   REPOSITORY = "https://github.com/handymd/seamless-md";
 // Each document, and the page it becomes.
-const PAGES = { "README.md": "index.html", "SPEC.md": "SPEC.html", "tests/README.md": "tests/index.html", "playground/vendor/README.md": "playground/vendor/index.html" };
+const PAGES = { "README.md": "index.html", "SPEC.md": "SPEC.html", "evaluate/README.md": "evaluate/index.html", "tests/README.md": "tests/index.html", "playground/vendor/README.md": "playground/vendor/index.html" };
 
 const parser = markdown.configure(GFM);
 const escape = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -59,6 +59,7 @@ function shell(at, title, body) {
   <a class="name" href="${up}">Seamless Markdown</a>
   <a href="${up}SPEC.html">Specification</a>
   <a href="${up}playground/">Playground</a>
+  <a href="${up}evaluate/">Evaluate</a>
   <a href="${REPOSITORY}">GitHub</a>
 </header>
 <main>
@@ -181,7 +182,7 @@ function page(file) {
         const kind = n.getChild("CodeInfo"),
           code = n.getChildren("CodeText").map(at).join("");
         const lines = escape(code).split("\n").map((l) => (kind && at(kind) === "diff" && /^[-+]/.test(l) ? `<span class="${l[0] === "-" ? "out" : "in"}">${l}</span>` : l));
-        return `<pre><code>${lines.join("\n")}</code></pre>\n`;
+        return `<pre${kind && at(kind) === "text" ? ' class="prose"' : ""}><code>${lines.join("\n")}</code></pre>\n`;
       }
       case "Table": {
         inTable = true;

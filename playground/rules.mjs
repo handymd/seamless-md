@@ -135,6 +135,15 @@ const settled = EditorState.transactionFilter.of((tr) => {
   if (now.source) return tr;
   const note = noteOf(tr.newDoc, now.cell),
     { head } = tr.newSelection.main;
+  // GitHub's Markdown reads a line right under a table as a row of it. Words
+  // written there get an empty line above them, and stay words (8.4.5).
+  const row = tr.docChanged && (tr.isUserEvent("input") || tr.isUserEvent("delete")) ? swallowed(tr, note) : null;
+  if (row) {
+    const past = (pos) => (pos > row.from ? pos + row.insert.length : pos),
+      doc = tr.newDoc.replace(row.from, row.from, tr.startState.toText(row.insert)),
+      { anchor } = tr.newSelection.main;
+    return [tr, { changes: row, selection: settle(noteOf(doc), null, EditorSelection.single(past(anchor), past(head))), sequential: true }];
+  }
   let raw = now.raw;
   const more = {};
   // A table is text until the person who types it has left it, and so are
@@ -150,6 +159,21 @@ const settled = EditorState.transactionFilter.of((tr) => {
   if (!selection.eq(tr.newSelection)) more.selection = selection;
   return more.selection || more.effects ? [tr, { ...more, sequential: true }] : tr;
 });
+
+// swallowed gives the line break that keeps a table from taking in a line that
+// was below it, or is written there now.
+function swallowed(tr, note) {
+  if (tr.startState.field(look).cell) return null;
+  for (const b of blocksOf(tr.startState)) {
+    if (b.kind !== "table") continue;
+    const from = tr.changes.mapPos(b.from, -1),
+      to = tr.changes.mapPos(b.to, -1),
+      now = note.blocks.find((n) => n.kind === "table" && n.from === from);
+    // Rows are added at its end from in the table, and start with a bar.
+    if (now && now.to > to && note.text[to] === "\n" && !note.text.slice(to + 1, now.to).startsWith(b.indent + "|")) return { from: to, insert: "\n" + b.indent.trimEnd() };
+  }
+  return null;
+}
 
 // ---- Taking text away (5.3, 7.5) ----
 
@@ -556,8 +580,11 @@ export function typed(state, text) {
 const settledAfter = (f) => (target) => {
   if (!f(target)) return false;
   const { state } = target,
-    { source, raw } = state.field(look),
+    { source, raw, open } = state.field(look),
     selection = settle(noteIn(state), raw, state.selection);
+  // What was undone may be outside the object that is open. The cursor is there
+  // then, and one place is edited at a time (8.3.2, 11.3).
+  if (open && selection.main.from !== open.from) target.dispatch(state.update({ selection, effects: setLook.of({ open: null }) }));
   if (!source && !selection.eq(state.selection)) target.dispatch(state.update({ selection }));
   return true;
 };
@@ -622,24 +649,29 @@ export const BLOCKS = {
   "{board}": '```board\nrect a 0,0 140x56 "A"\n```',
   "{diagram}": "```mermaid\nflowchart LR\n  A --> B\n```",
   "{code}": '```js\nconsole.log("hi");\n```',
+  "{table}": "| A | B |\n| --- | --- |\n| 1 | 2 |",
 };
 // place reads an example's text: | is the cursor, « where a selection starts.
 export function place(example) {
-  let text = example.replaceAll("⏎", "\n");
-  for (const [name, block] of Object.entries(BLOCKS)) text = text.replaceAll(name, block);
-  // No block has a cursor's sign in it, so what is left is the example's own.
-  const marks = [...text.matchAll(/[|«]/g)].map((m, i) => [m[0], m.index - i]);
-  const head = marks.find(([c]) => c === "|")[1];
-  return { doc: text.replace(/[|«]/g, ""), selection: { anchor: marks.find(([c]) => c === "«")?.[1] ?? head, head } };
+  let doc = "",
+    anchor,
+    head;
+  for (const part of example.split(/(\{\w+\}|[|«⏎])/)) {
+    if (part === "|") head = doc.length;
+    else if (part === "«") anchor = doc.length;
+    else doc += part === "⏎" ? "\n" : (BLOCKS[part] ?? part);
+  }
+  return { doc, selection: { anchor: anchor ?? head, head } };
 }
 // told writes a state the way the examples do.
 export function told(state) {
   const { anchor, head, from, to } = state.selection.main;
-  const signs = anchor === head ? [[head, "|"]] : [[from, from === anchor ? "«" : "|"], [to, to === anchor ? "«" : "|"]];
+  // The cursor's sign is another one at first: a table has bars of its own.
+  const signs = anchor === head ? [[head, "\ue000"]] : [[from, from === anchor ? "«" : "\ue000"], [to, to === anchor ? "«" : "\ue000"]];
   let text = state.doc.toString();
   for (const [at, sign] of signs.reverse()) text = text.slice(0, at) + sign + text.slice(at);
   for (const [name, block] of Object.entries(BLOCKS)) text = text.replaceAll(block, name);
-  return text.replaceAll("\n", "⏎");
+  return text.replaceAll("\ue000", "|").replaceAll("\n", "⏎");
 }
 // agrees compares a state with what an example ends in. With only a block
 // selected, the cursor may be at either end.

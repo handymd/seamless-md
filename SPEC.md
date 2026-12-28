@@ -1,15 +1,18 @@
 # Seamless Markdown: how it is edited
 
-**Status:** draft of version 1, 2026-12-28. The [playground](playground/) and the development version of [handy.md](https://handy.md) pass every example. Details can change until version 1 is published.
+**Status:** draft of version 1, 2026-12-28. The [playground](playground/) passes every example. The development version of [handy.md](https://handy.md) passes all but the two in [section 8.4](#84-objects-made-of-text). Details can change until version 1 is published.
 
 **Contents**
 
 1. [What Seamless Markdown is](#1-what-seamless-markdown-is)
 2. [Conventions](#2-conventions)
 3. [One text](#3-one-text)
-4. [Five ways to show](#4-five-ways-to-show)
-5. [Marks in a line](#5-marks-in-a-line)
-6. [Marks that start a line](#6-marks-that-start-a-line)
+4. [Which marks show, and why](#4-which-marks-show-and-why)
+   - [Two questions](#41-two-questions) and [five classes](#42-five-classes)
+   - Every kind of Markdown: [words](#43-words), [inline marks](#44-inline-marks), [line marks](#45-line-marks), [source blocks](#46-source-blocks), [objects](#47-objects)
+   - [What a code block's language does](#48-what-a-code-blocks-language-does), and [a kind that isn't listed](#49-a-kind-that-isnt-listed)
+5. [Inline marks](#5-inline-marks)
+6. [Line marks](#6-line-marks)
 7. [Source blocks](#7-source-blocks)
 8. [Objects](#8-objects)
 9. [Boards](#9-boards)
@@ -21,7 +24,7 @@
 15. [What is up to each editor](#15-what-is-up-to-each-editor)
 16. [Conformance](#16-conformance)
 
-Appendix A. [Every kind of Markdown](#appendix-a-every-kind-of-markdown)
+Appendix A. [Index by the specifications](#appendix-a-index-by-the-specifications)
 
 ## 1. What Seamless Markdown is
 
@@ -30,7 +33,7 @@ Seamless Markdown is a way of editing Markdown: what you see on screen depends o
 It has five rules:
 
 - **You edit the formatted text itself.** There is no preview pane, and no switching between editing and reading.
-- **You can change every mark.** Marks such as bold and links appear when the cursor touches them. The marks that start a heading or a list item are added and removed with keys. Tables and boards are edited in place. The source of the whole note is always there to see.
+- **A mark shows when you need it, and only then.** Where the formatted text can't tell you what a mark says, or let you change it, the mark comes back at the cursor: the asterisks of a bold phrase, the address of a link, the source of a diagram. Where it can, the mark stays away: a box stands for a to-do's `[ ]`, a bar for a quotation's `>`, a grid for a table's `|`. [Section 4](#4-which-marks-show-and-why) goes through every kind.
 - **Only what the cursor touches opens up.** Other formatting on the same line stays as it is.
 - **The file is never reformatted.** Opening it, moving the cursor and saving change nothing. An edit changes that spot and what follows from it, such as the numbers of the list items after it.
 - **Hidden marks don't get in the way.** One press of an arrow key moves the cursor one step, and deleting never leaves half a mark behind.
@@ -39,7 +42,7 @@ It has five rules:
 |---|---|
 | Source editor | Marks always show. The file is what you typed |
 | WYSIWYG | Marks never show. Some editors rewrite the whole Markdown file when they save |
-| Seamless Markdown | Marks show where the cursor is. The file is what you typed |
+| Seamless Markdown | Marks show at the cursor, where the formatted text isn't enough. The file is what you typed |
 
 A board is edited in the same way. In the file it is lines of text, and on screen it is a drawing. You change the drawing, and the editor changes only the lines for what you changed. So this specification covers more than the marks in text: it says how each thing in a note shows, how it opens, and how it is written back.
 
@@ -58,7 +61,7 @@ The examples are tests, one a line:
 
 - `|` is the cursor. With a selection, `«` is where it started and `|` is its other end.
 - `⏎` is a line break.
-- `{board}`, `{diagram}` and `{code}` each stand for a whole board, diagram or code block, from its opening fence to its closing one.
+- `{board}`, `{diagram}` and `{code}` each stand for a whole board, diagram or code block, from its opening fence to its closing one. `{table}` stands for a table, from its first `|` to its last.
 - `«{board}|` is a board selected. The cursor may be at either end then, as nothing on screen shows which.
 - In a `show` example, the text and the cursor are on the left, and what is on screen is on the right.
 - In a `keys` example, the text before is on the left, the keys pressed in turn are in `[ ]`, and the text after is on the right. Typed text is in quotes. `Mod` is ⌘ on a Mac and Ctrl elsewhere.
@@ -73,28 +76,218 @@ An editor holds one document, which is the text.
 
 So when two editors have the same file, or a person and an AI app take turns at it, neither loses what the other wrote.
 
-## 4. Five ways to show
+## 4. Which marks show, and why
 
-An editor gives each kind of Markdown one way to show:
+Some of Markdown's marks come back when the cursor is near, and others never do: the asterisks of a bold phrase do, and a quotation's `>` doesn't. This section says which are which, and why.
 
-| Way | Examples | How it shows | How it is edited |
+### 4.1 Two questions
+
+A mark has two jobs. It **says** something, such as that a line is quoted. And it is what you **change** when it should say something else. So ask two questions about each kind of Markdown:
+
+1. Does what is drawn say everything that the mark says?
+2. Can you change it right there, on what is drawn?
+
+**When both answers are yes, the mark has nothing left to do, and it stays away. When one is no, it comes back at the cursor.**
+
+| Kind | 1. Does the drawing say it all? | 2. Can you change it there? | The mark |
 |---|---|---|---|
-| **Words** | the text itself | as it is | by typing |
-| **Marks in a line** | bold, italic, links, code and formulas in a line | only what they do | the marks appear when the cursor touches them, and are edited as text |
-| **Marks that start a line** | headings, lists, to-dos, quotes | as a dot, a box, a bar or a larger size | added and removed with keys; a to-do's box can be clicked |
-| **Source blocks** | code blocks, Mermaid diagrams, formulas on their own lines | as the result | the source shows when the cursor goes in, and is edited as text |
-| **Objects** | tables, pictures, properties, boards | always drawn | on the drawing itself |
+| Bold, `**a**` | No. Bold letters don't show where the bold ends, so you can't tell whether the next letter will be bold | Only with a shortcut | comes back |
+| Link, `[a](address)` | No. The address isn't on screen | No | comes back |
+| Quotation, `> a` | Yes. The bar says that the line is quoted, and two bars that it is quoted twice | Yes. Backspace at the start of its words takes one away | stays away |
+| To-do, `- [ ] a` | Yes. The box says that it is a to-do, and whether it is done | Yes. Click the box | stays away |
+| Table, `\| a \| b \|` | Yes. The grid says where each cell starts and ends | Yes. Write in the cell | stays away |
+| Mermaid diagram | Yes | No. A program decides where the boxes go, so moving one has nothing in the file to change | comes back |
+| Board | Yes | Yes. Each shape is a line of the file, so moving one changes that line | stays away |
 
-Whether a block is a source block or an object depends on what its text records:
+### 4.2 Five classes
 
-- **The drawing is worked out from the text**: a source block. A program lays out a Mermaid diagram, and what a person edits is the words, so the source shows when the cursor goes in.
-- **The text records what a hand arranged**: an object. Each line of a board records where a shape is. Nobody wants to move a shape by editing its coordinates, so a board stays drawn and is edited as a drawing.
+The answers, and whether the thing is part of a line or a block of its own, give four classes:
 
-What an editor can't draw, it MUST show as written. It can't leave it out.
+| | The marks come back | The marks stay away |
+|---|---|---|
+| **Part of a line** | **Inline marks**: bold, links, code in a line | **Line marks**: headings, lists, to-dos, quotations |
+| **A block of its own** | **Source blocks**: code, Mermaid diagrams, formulas | **Objects**: tables, pictures, properties, boards |
 
-[Appendix A](#appendix-a-every-kind-of-markdown) goes through every kind of Markdown and says which way is its own.
+The fifth is **words**: text that has nothing to draw, and always shows as it is written.
 
-## 5. Marks in a line
+| Class | What comes back | How it is changed | Rules |
+|---|---|---|---|
+| **Words** | nothing was hidden | by typing | |
+| **Inline marks** | the marks of the one element that the cursor touches | the marks are text while they show | [section 5](#5-inline-marks) |
+| **Line marks** | nothing. The mark is drawn as a sign: a dot, a box, a bar, a larger size | with keys at the start of the words, or on the sign | [section 6](#6-line-marks) |
+| **Source blocks** | the whole source, when the cursor goes in | the source is text while it shows | [section 7](#7-source-blocks) |
+| **Objects** | nothing | on the drawing: in a cell, on a shape | [section 8](#8-objects), and [section 9](#9-boards) for boards |
+
+1. An editor MUST give each kind of Markdown it supports the class it has in 4.3 to 4.7. Only [section 16](#16-conformance) makes exceptions.
+2. A kind has the same class everywhere: in a paragraph, an item, a quotation or a table's cell.
+3. What an editor can't draw, it MUST show as written. It can't leave it out.
+
+### 4.3 Words
+
+**Always as written.** Either there is no mark, or nothing could be drawn in its place that says as much.
+
+| Kind | In the file | On screen |
+|---|---|---|
+| Text | `a` | as it is |
+| End of a line | a line break in a paragraph | a new line, where the file has one. An editor doesn't join the lines as a web page does, or the cursor would have no place that matches the file |
+| Line break by hand | two spaces, or `\`, at the end of a line | a new line. The `\` shows |
+| Empty line | an empty line | an empty line, where the cursor can be |
+| Bare address | `https://example.com` | the address, which can be followed |
+| Tag | `#tag` | the tag, often in a color of its own |
+| Comment | `<!-- a -->` | as written, faint. Hidden, nobody would know that it is there |
+| A link's address | `[name]: address` | as written. The line says nothing else |
+| A footnote's text | `[^1]: a` | as written |
+| A mark that does nothing | `2 * 3`, `$5`, `**a` | as written. It is only a character |
+| What the editor doesn't support | | as written |
+
+```show
+a| https://example.com b => a https://example.com b
+a| <!-- b --> c => a <!-- b --> c
+a| $5 and $6 => a $5 and $6
+a|⏎⏎[n]: https://example.com => a⏎⏎[n]: https://example.com
+```
+
+### 4.4 Inline marks
+
+**They come back at the cursor.** An inline mark goes around some words and changes how they look. The look doesn't say where it starts and ends, or what it was made from. So when the cursor touches the element, its marks show, and you see what the next letter will be part of.
+
+Only that one element opens, since the others are as clear as they were.
+
+| Kind | In the file, and at the cursor | On screen, with the cursor elsewhere | What the screen alone doesn't say |
+|---|---|---|---|
+| Bold | `**a**` `__a__` | **a** | where it ends |
+| Italic | `*a*` `_a_` | *a* | where it ends |
+| Strikethrough | `~~a~~` | ~~a~~ | where it ends |
+| Highlight | `==a==` | the words, highlighted | where it ends |
+| Code | `` `a` `` | the code, in its own font | where it ends |
+| HTML around words | `<u>` `<sub>` `<sup>` `<kbd>` `<mark>` `<b>` `<i>` `<s>` | the words, formatted | where it ends, and which tag it is |
+| Link | `[a](address "title")` | the words | the address and the title |
+| Link with its address elsewhere | `[a][name]` `[a][]` `[a]` | the words, if the name has an address | the name |
+| Address in brackets | `<https://example.com>` | the address | where it ends |
+| Link to a note | `[[Note]]` `[[Note\|words]]` | the note's name, or the words | which note it is |
+| Footnote | `[^1]` | the name, raised, if there is such a footnote | that it is a footnote, and not a power |
+| Callout's name | `[!NOTE]` | the name | how it is written |
+| Formula in a line | `$a^2$` | the formula, drawn | its LaTeX |
+| Line break by tag | `<br>` | a new line | that the line goes on in the file |
+| Entity | `&copy;` `&#169;` | the character | the name or the number |
+| Emoji by name | `:smile:` | the emoji | the name |
+| Escape | `\*` | the character. Its `\` MAY show | why the character does nothing |
+
+```show
+a| _b_ ***c*** d => a b c d
+a| ~~b~~ ==c== d => a b c d
+a| `b` c => a b c
+a| [b](https://example.com "title") c => a b c
+a| [b][n] c⏎⏎[n]: https://example.com => a b c⏎⏎[n]: https://example.com
+a [b|][n] c⏎⏎[n]: https://example.com => a [b][n] c⏎⏎[n]: https://example.com
+a| <https://example.com> b => a https://example.com b
+a| [[Trip]] b => a Trip b
+a [[Trip]]| b => a [[Trip]] b
+|a[^1] b⏎⏎[^1]: c => a1 b⏎⏎[^1]: c
+a[^1]| b⏎⏎[^1]: c => a[^1] b⏎⏎[^1]: c
+H<sub>2</sub>O| => H2O
+a| <u>b</u> <kbd>K</kbd> c => a b K c
+a <u>b|</u> c => a <u>b</u> c
+a| <br> b => a ⏎ b
+a| &copy; b => a © b
+a &copy;| b => a &copy; b
+```
+
+### 4.5 Line marks
+
+**They are drawn as a sign, and stay so.** A line mark says what the whole line is. It stands before the words, so there is never a doubt whether the next letter is inside it. The sign says what the mark says, and takes its place: a bar is a `>`, and a box is a `[ ]`.
+
+Showing the mark as well would only cost something. Every line of a list or a quotation has one, so the words would jump on each line that the cursor goes through.
+
+| Kind | In the file | On screen | How it is changed |
+|---|---|---|---|
+| Quotation | `> a` | a bar for each level, also beside a line that goes on with it and has no `>` of its own | Backspace at the start of the words takes one level away |
+| Callout | `> [!NOTE]`, then `> a` | a bar, and the name, which is an [inline mark](#44-inline-marks) | as a quotation |
+| To-do | `- [ ] a` `- [x] a` | a box, empty or checked | click the box |
+| Bullet | `- a` `* a` `+ a` | a dot. Which of the three it is makes no difference, and the file keeps it | Backspace takes it away |
+| Number | `1. a` `1) a` | the number | the numbers after an edit follow |
+| Level of an item | the spaces before its mark | how far in it is | Tab and Shift+Tab |
+| Heading | `# a` to `###### a` | larger words | Backspace takes it away |
+| `#` after a heading's words | `# a #` | nothing, or as written | as text, when the cursor touches the heading |
+| Heading with a line under it | `a`, then `===` or `---` | larger words | as the heading above, or on the line under it |
+| Line across | `---` `***` `___` | a line | the first Backspace after it selects it, and the second deletes it |
+
+Three of them say a little less than the others, or have no words to stand before. For these an editor MAY show the mark while the cursor is on the line:
+
+- **A heading**, since a size says only roughly which of six levels it is.
+- **The line under a heading**, since it is a line of the file with nothing else on it. It shows when the cursor touches the heading.
+- **A line across**, for the same reason.
+
+```keys
+* a| [Enter] => * a⏎* |
++ a| [Enter] => + a⏎+ |
+1) a| [Enter] => 1) a⏎2) |
+> [!NOTE]⏎> a| [Enter] => > [!NOTE]⏎> a⏎> |
+---⏎|b [Backspace] => «---|⏎b
+```
+
+### 4.6 Source blocks
+
+**The whole source comes back when the cursor goes in.** What is drawn was worked out from the text by a program. Nothing in the drawing can be moved by hand, since the file has no place to write that down. What a person changes is the words, so the words come back.
+
+They come back all at once, unlike inline marks: a box in a diagram isn't one piece of its source that could open alone.
+
+| Kind | In the file | On screen, with the cursor elsewhere | Why the source is needed |
+|---|---|---|---|
+| Code | between ` ``` ` or `~~~`, of three or more | the code in its colors. It is its own source, so only the fences come and go | the fence says which language it is |
+| Code by indentation | four spaces before each line | the code. It has no fences | |
+| Mermaid diagram | a `mermaid` code block | the diagram | a program placed the boxes |
+| Formula | between `$$`, or a `math` code block | the formula | a program placed the signs |
+| HTML block | `<details>`, `<div>` and others | drawn, or as written | its tags don't show |
+
+```keys
+> ```⏎> a|⏎> ``` [Enter] => > ```⏎> a⏎> |⏎> ```
+> ```⏎> a⏎> |b⏎> ``` [Backspace] => > ```⏎> a|b⏎> ```
+> ```⏎> a⏎> ```|⏎> b [Delete] => > ```⏎> a⏎> ```⏎> |b
+```
+
+### 4.7 Objects
+
+**They stay drawn, and are edited on the drawing.** Each part of an object is one piece of its text: a cell is what stands between two `|`, and a shape on a board is one line. So whatever is changed on the drawing, the editor knows what to write, and where.
+
+Its source would be of less use than the drawing. The `|` of a table seldom line up, and nobody wants to move a shape by editing its coordinates.
+
+| Kind | In the file | On screen | A part of it, and its text |
+|---|---|---|---|
+| Table | rows with `\|` | a grid | a cell is what stands between two `\|` |
+| Picture | `![a](address)` | the picture | it is one part, and is selected, moved and deleted whole |
+| Properties | YAML between `---` at the start of the note | names and values | a value is the rest of its line |
+| Board | a `board` code block | the drawing | a shape or a connection is one line |
+| Another note or file | `![[Note]]` | what is in it | it is one part, as a picture is |
+
+A block in a quotation or an item has the same class as elsewhere. The marks before its lines belong to the quotation or the item, and stay there.
+
+### 4.8 What a code block's language does
+
+A fence says only that its words aren't Markdown. The first word after it, the language, says what they are, and that decides what shows:
+
+| The language | Class | What shows |
+|---|---|---|
+| none, or one that is read as text, such as `js` or `python` | source block | the code, since the code is what a reader wants to see |
+| one that a program draws, such as `mermaid` or `math` | source block | the drawing, since the text describes a drawing. The source comes back at the cursor |
+| one that records what a hand arranged, such as `board` | object | the drawing, which is edited itself |
+
+1. An editor MUST go by the language, and MUST NOT guess from the words. So Mermaid's text in a block called `text` stays text, which is how a note can show it.
+2. A language the editor can't draw shows as code.
+3. A block without its closing fence SHOULD show as code until it has one. Somebody may still be typing it.
+4. The drawing MUST NOT be saved in the note. It is worked out from the text each time.
+
+### 4.9 A kind that isn't listed
+
+Every editor adds something of its own. Ask the two questions of 4.1:
+
+- A color written as `#ff8800` and shown with a small square beside it: nothing is hidden, so it is **words**.
+- A date such as `@today`, shown as "Monday": the screen doesn't say how it is written. It is part of a line, so it has **inline marks**.
+- A priority such as `(A)` at the start of a to-do, shown as a colored flag that can be clicked: a **line mark**.
+- A chart worked out from numbers in a code block: nobody can drag a bar without inventing a number, so it is a **source block**.
+- A calendar in which each event is a line, and dragging an event changes the date in its line: an **object**.
+
+## 5. Inline marks
 
 ### 5.1 Only what is touched opens
 
@@ -213,9 +406,9 @@ Chinese, Japanese and Korean are written through an input method, which composes
 1. Marks showing or hiding, and a file that changes, MUST NOT interrupt what is being composed.
 2. The keys an input method uses, such as Enter to take a word, MUST NOT reach the rules of this specification.
 
-## 6. Marks that start a line
+## 6. Line marks
 
-A mark that starts a line says what the line is, not what it says. It is drawn as a dot, a box or a bar, or it makes a heading larger.
+A line mark says what its line is. It is drawn as a sign, such as a dot, a box or a bar, or it makes a heading larger, and it stays so while the cursor is on the line. [Section 4.5](#45-line-marks) lists them, and says why.
 
 1. While such a mark is drawn or hidden, its characters MUST NOT be places for the cursor. From the end of the line above, the cursor takes one step to the start of this line's words.
 
@@ -270,7 +463,7 @@ text⏎- |item [Left] => text|⏎- item
 
 8. Where an item or a heading can be folded, the fold is view state. When the cursor or a selection goes into it, it opens. A key pressed next to a fold MUST NOT delete what can't be seen: the first press opens it.
 
-An editor MAY show the mark while the cursor is on its line, such as a heading's `#`. A mark that shows is ordinary text, edited as section 5 says.
+9. A mark drawn as a dot, a number, a box or a bar SHOULD stay so while the cursor is on its line. For a heading, the line under one and a line across, the editor MAY show the mark then. A mark that shows is ordinary text, edited as section 5 says.
 
 ## 7. Source blocks
 
@@ -284,7 +477,7 @@ An editor MAY show the mark while the cursor is on its line, such as a heading's
 {code}⏎|b [Backspace] => {code}|⏎b
 ```
 
-6. One key pressed outside a block shown as a drawing MUST NOT delete it. The first press selects it, and the second deletes it.
+6. One key pressed outside a block shown as a drawing MUST NOT delete it. The first press selects it, and the second deletes it. The first press MAY open its source instead.
 
 ```keys
 {diagram}⏎|b [Backspace] => «{diagram}|⏎b
@@ -295,7 +488,7 @@ a|⏎{diagram}⏎b [Delete] => a⏎«{diagram}|⏎b
 
 ## 8. Objects
 
-An object is always drawn. It doesn't turn into source when the cursor comes near. It has three states:
+An object is always drawn. It doesn't turn into source when the cursor comes near, for the reasons in [section 4.7](#47-objects). It has three states:
 
 | State | How it looks | What the keyboard acts on | How to go on |
 |---|---|---|---|
@@ -348,6 +541,7 @@ a⏎«{board}| [Down] => a⏎{board}⏎|
 
 5. Copying a selected object gives its Markdown.
 6. In a quotation or an item, a line the editor makes next to an object starts with the same marks, so that it stays in there. So does a line it adds to the object.
+7. What the drawing leaves out, such as a picture's address and its description, SHOULD be there to see and change while the object is selected. The source view always has it (section 14).
 
 ### 8.3 Opening it
 
@@ -365,6 +559,12 @@ A table's cells and the values of properties are text themselves, so they needn'
 2. The words in a cell are edited as section 5 says: the marks the cursor touches show, and the other cells stay as they are.
 3. The editor MUST escape what would break the structure. A `|` typed in a cell is `\|` in the file and still `|` on screen. A property's value that YAML would read as something else gets quotes.
 4. A value the editor can't edit in place, such as a list in a property, shows as written and MUST stay as it is.
+5. GitHub's Markdown reads a line right under a table as one more row, also when it has no `|`. Words written on that line MUST get an empty line above them, so that every app reads them as what they are: text below the table.
+
+```keys
+{table}⏎|⏎b ["x"] => {table}⏎⏎x|⏎b
+{table}⏎| ["x"] => {table}⏎⏎x|
+```
 
 ## 9. Boards
 
@@ -514,7 +714,7 @@ Marks take up room when they show, so the words after a bold phrase move a littl
 
 Good editors differ here, and this specification doesn't ask them to be the same:
 
-- whether a heading's `#` and other marks that start a line show while the cursor is on it
+- whether a heading's `#`, the line under a heading and a line across show their marks while the cursor is on them
 - how a code block's fences look when they show
 - the color and the size of marks that show, and whether they are animated
 - the shortcuts, and the tools for boards
@@ -522,7 +722,7 @@ Good editors differ here, and this specification doesn't ask them to be the same
 - what Enter and Tab do in a table
 - whether the `\` of an escape such as `\*` hides
 - which characters show as another, such as `->` as an arrow
-- whether HTML that isn't in appendix A is drawn or shows as written
+- whether an HTML block, and a tag that isn't in section 4.4, is drawn or shows as written
 
 ## 16. Conformance
 
@@ -534,102 +734,56 @@ For each kind of Markdown it supports, an editor follows every MUST and MUST NOT
 | **Objects** | also section 8 |
 | **Boards** | also section 9, and it is a [core renderer](https://github.com/handymd/board/blob/main/SPEC.md#16-conformance) and a writer of the Board format |
 
-Say it as "Seamless Markdown version 1, boards". An editor doesn't have to support every kind in appendix A. It says which ones it leaves out, and those show as written.
+Say it as "Seamless Markdown version 1, boards". An editor doesn't have to support every kind in section 4. It says which ones it leaves out, and those show as written.
 
 The `show` and `keys` examples are the tests. [`tests/examples.mjs`](tests/examples.mjs) gives them as JSON; see [`tests/README.md`](tests/README.md). Where an editor doesn't have a key or a kind of Markdown, leave that example out and say so.
 
-## Appendix A. Every kind of Markdown
+To find out where an editor stands without running its code, use [the evaluation](evaluate/README.md). It has cases to try in any editor, and prompts for an AI agent that tries them.
 
-This is each kind of Markdown that [CommonMark](https://spec.commonmark.org), [GitHub](https://github.github.com/gfm/) and widely used extensions have, and the way it shows (section 4). An editor that supports a kind follows this. How the kind is written, and what counts as one, is for those specifications to say.
+## Appendix A. Index by the specifications
 
-### A.1 In a line
+Every section of [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/) and of the extensions in [GitHub's Markdown](https://github.github.com/gfm/) that is about something you can write, and the class it has here.
 
-| Kind | In the file | On screen, with the cursor elsewhere |
+| In the specification | Class | See |
 |---|---|---|
-| Bold, italic | `**a**` `__a__` `*a*` `_a_` | the words, formatted |
-| Strikethrough, highlight | `~~a~~` `==a==` | the words, formatted |
-| Code | `` `a` `` | the code |
-| Link | `[a](address "title")` | the words |
-| Link with its address elsewhere | `[a][name]` `[a][]` `[a]` | the words, if the name has an address |
-| Address | `<https://example.com>` | the address |
-| Bare address | `https://example.com` | as written, and it can be followed |
-| Link to a note | `[[Note]]` `[[Note\|words]]` | the note's name, or the words |
-| Footnote | `[^1]` | the name, raised, if there is a footnote |
-| Formula | `$a^2$` | drawn |
-| Picture | `![a](address)` | an object (section 8) |
-| HTML around words | `<u>` `<sub>` `<sup>` `<kbd>` `<mark>` `<b>` `<i>` `<s>` | the words, formatted |
-| Line break | `<br>` | a new line |
-| Entity | `&copy;` `&#169;` | the character |
-| Escape | `\*` | the character, with or without its `\` |
-| Comment | `<!-- a -->` | as written, faint. Hiding it would leave it out |
-| Tag | `#tag` | as written, colored |
-
-```show
-a| _b_ ***c*** d => a b c d
-a| ~~b~~ ==c== d => a b c d
-a| `b` c => a b c
-a| [b](https://example.com "title") c => a b c
-a| [b][n] c⏎⏎[n]: https://example.com => a b c⏎⏎[n]: https://example.com
-a [b|][n] c⏎⏎[n]: https://example.com => a [b][n] c⏎⏎[n]: https://example.com
-a| <https://example.com> b => a https://example.com b
-a| https://example.com b => a https://example.com b
-a| [[Trip]] b => a Trip b
-a [[Trip]]| b => a [[Trip]] b
-|a[^1] b⏎⏎[^1]: c => a1 b⏎⏎[^1]: c
-a[^1]| b⏎⏎[^1]: c => a[^1] b⏎⏎[^1]: c
-H<sub>2</sub>O| => H2O
-a| <u>b</u> <kbd>K</kbd> c => a b K c
-a <u>b|</u> c => a <u>b</u> c
-a| <br> b => a ⏎ b
-a| &copy; b => a © b
-a &copy;| b => a &copy; b
-a| <!-- b --> c => a <!-- b --> c
-a| $5 and $6 => a $5 and $6
-```
-
-### A.2 At the start of a line
-
-| Kind | In the file | On screen |
-|---|---|---|
-| Heading | `# a` to `###### a` | larger |
-| Heading with a line under it | `a`, then `===` or `---` | larger. The line under it shows when the cursor touches the heading |
-| Bullet | `- a` `* a` `+ a` | a dot |
-| Number | `1. a` `1) a` | the number |
-| To-do | `- [ ] a` `- [x] a` | a box |
-| Quotation | `> a` | a bar |
-| Callout | `> [!NOTE]` | its name, which shows as written when the cursor touches it |
-| Footnote's text | `[^1]: a` | as written |
-| A link's address | `[name]: address` | as written |
-
-The next item keeps the mark the list has:
-
-```keys
-* a| [Enter] => * a⏎* |
-+ a| [Enter] => + a⏎+ |
-1) a| [Enter] => 1) a⏎2) |
-> [!NOTE]⏎> a| [Enter] => > [!NOTE]⏎> a⏎> |
-```
-
-### A.3 Blocks
-
-| Kind | In the file | Way |
-|---|---|---|
-| Code | between ` ``` ` or `~~~`, of three or more | source block |
-| Code by indentation | four spaces before each line | source block that has no fences to hide |
-| Diagram | a `mermaid` code block | source block |
-| Formula | between `$$`, or a `math` code block | source block |
-| Line across | `---` `***` `___` | source block, drawn as a line |
-| Table | rows with `\|` | object |
-| Picture on its own line | `![a](address)` | object |
-| Properties | YAML between `---` at the start of the note | object |
-| Board | a `board` code block | object |
-| HTML block | `<details>`, `<div>` and others | source block, or as written |
-
-A block in a quotation or an item is the same kind of block, and is edited in the same way. The marks before its lines belong to the quotation or the item, and stay there.
-
-```keys
----⏎|b [Backspace] => «---|⏎b
-> ```⏎> a|⏎> ``` [Enter] => > ```⏎> a⏎> |⏎> ```
-> ```⏎> a⏎> |b⏎> ``` [Backspace] => > ```⏎> a|b⏎> ```
-> ```⏎> a⏎> ```|⏎> b [Delete] => > ```⏎> a⏎> ```⏎> |b
-```
+| **CommonMark** | | |
+| Tabs | words, or part of the mark they stand before | [4.5](#45-line-marks) |
+| Backslash escapes | inline marks | [4.4](#44-inline-marks) |
+| Entity and numeric character references | inline marks | [4.4](#44-inline-marks) |
+| Thematic breaks | line marks | [4.5](#45-line-marks) |
+| ATX headings | line marks | [4.5](#45-line-marks) |
+| Setext headings | line marks | [4.5](#45-line-marks) |
+| Indented code blocks | source blocks | [4.6](#46-source-blocks) |
+| Fenced code blocks | source blocks, or objects | [4.8](#48-what-a-code-blocks-language-does) |
+| HTML blocks | source blocks, or words | [4.6](#46-source-blocks) |
+| Link reference definitions | words | [4.3](#43-words) |
+| Paragraphs | words | [4.3](#43-words) |
+| Blank lines | words | [4.3](#43-words) |
+| Block quotes | line marks | [4.5](#45-line-marks) |
+| List items | line marks | [4.5](#45-line-marks) |
+| Lists | line marks | [4.5](#45-line-marks) |
+| Code spans | inline marks | [4.4](#44-inline-marks) |
+| Emphasis and strong emphasis | inline marks | [4.4](#44-inline-marks) |
+| Links | inline marks | [4.4](#44-inline-marks) |
+| Images | objects | [4.7](#47-objects) |
+| Autolinks | inline marks | [4.4](#44-inline-marks) |
+| Raw HTML | inline marks. Comments are words | [4.4](#44-inline-marks) |
+| Hard line breaks | words | [4.3](#43-words) |
+| Soft line breaks | words | [4.3](#43-words) |
+| Textual content | words | [4.3](#43-words) |
+| **GitHub's extensions** | | |
+| Tables | objects | [4.7](#47-objects) |
+| Task list items | line marks | [4.5](#45-line-marks) |
+| Strikethrough | inline marks | [4.4](#44-inline-marks) |
+| Autolinks | words | [4.3](#43-words) |
+| Disallowed Raw HTML | words | [4.3](#43-words) |
+| Footnotes | inline marks. Their texts are words | [4.4](#44-inline-marks) |
+| Alerts | line marks. Their names are inline marks | [4.4](#44-inline-marks) |
+| Formulas | inline marks, or source blocks | [4.4](#44-inline-marks), [4.6](#46-source-blocks) |
+| Mermaid diagrams | source blocks | [4.8](#48-what-a-code-blocks-language-does) |
+| **What many notes add** | | |
+| Highlights, links to notes, emoji by name | inline marks | [4.4](#44-inline-marks) |
+| Tags | words | [4.3](#43-words) |
+| Properties | objects | [4.7](#47-objects) |
+| Boards | objects | [4.7](#47-objects), [section 9](#9-boards) |
+| Other notes in a note | objects | [4.7](#47-objects) |

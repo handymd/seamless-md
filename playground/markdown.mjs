@@ -1,5 +1,5 @@
 // Reads a note: which marks its lines start with, the elements in its lines,
-// and its blocks. Everything here is worked out from the text alone. Appendix A
+// and its blocks. Everything here is worked out from the text alone. Section 4
 // of SPEC.md lists the kinds.
 
 import { markdown, GFM } from "./vendor/codemirror.mjs";
@@ -70,17 +70,7 @@ const FormulaBlock = {
     },
   ],
 };
-// GitHub's Markdown takes any line right under a table as a row of it. Words
-// typed there would go into the table, so here a row has a | in it.
-const RowsHavePipes = {
-  parseBlock: [
-    {
-      name: "BelowTable",
-      endLeaf: (cx, line, leaf) => !line.text.includes("|") && /^.*\|.*\n[ >]*\|?( *:?-+:? *\|)+( *:?-+:?)? *(\n|$)/.test(leaf.content),
-    },
-  ],
-};
-const parser = markdown.configure([GFM, Highlight, NoteLink, Footnote, Formula, FormulaBlock, RowsHavePipes]);
+const parser = markdown.configure([GFM, Highlight, NoteLink, Footnote, Formula, FormulaBlock]);
 
 const INLINE = {
   StrongEmphasis: "strong",
@@ -131,7 +121,7 @@ export const isDrawn = (b) => b.kind !== "code";
 //             number being { from, to, value }
 //   styles    { from, to, kind } of what shows as written, in a look of its own
 export function read(text) {
-  const note = { text, prefixes: new Map(), inlines: [], blocks: [], pictures: [], lists: [], items: [], styles: [] };
+  const note = { text, prefixes: new Map(), inlines: [], blocks: [], pictures: [], lists: [], items: [], styles: [], lazy: new Map() };
   const start = (pos) => text.lastIndexOf("\n", pos - 1) + 1;
   const end = (pos) => (text.indexOf("\n", pos) + 1 || text.length + 1) - 1;
   const marks = new Map(); // line start → the marks found on it
@@ -147,6 +137,7 @@ export function read(text) {
   };
   const depth = [];
   const inside = []; // the quotations and items around, outer ones first
+  const quotations = []; // where each one starts and ends
 
   // lead says where a line's own words start, after what its quotations and
   // items put before them.
@@ -239,6 +230,7 @@ export function read(text) {
         note.styles.push({ kind: "definition", from, to });
         return false;
       } else if (name === "Blockquote") {
+        quotations.push([from, to]);
         inside.push({ quote: true });
         const m = /^> ?(\[!([a-z]+)\])[+-]?[ \t]*(?=\n|$)/i.exec(text.slice(from, end(from)));
         if (m) {
@@ -272,6 +264,10 @@ export function read(text) {
       } else if (/^ATXHeading/.test(name)) {
         const mark = node.getChild("HeaderMark");
         if (/[ \t]/.test(text[mark.to] ?? "")) add({ kind: "heading", level: +name.at(-1), from: mark.from, to: mark.to + /^[ \t]*/.exec(text.slice(mark.to, end(mark.to)))[0].length });
+        // The # that some write after the words as well.
+        const shut = node.getChildren("HeaderMark")[1],
+          last = shut && from + text.slice(from, shut.from).trimEnd().length;
+        if (shut && last > mark.to) note.inlines.push({ kind: "closing", from, to: shut.to, marks: [[last, shut.to]], words: [mark.to + 1, last] });
       } else if (/^SetextHeading/.test(name)) {
         // "text", then "- ": CommonMark reads a heading here until the item has
         // words. A person who types it is starting a list.
@@ -310,6 +306,12 @@ export function read(text) {
     const item = mine.findLast((m) => m.kind === "item")?.item ?? note.items.findLast((i) => i.from < line && line <= i.to && indent > 0);
     note.prefixes.set(line, { line, from: line, to, marks: mine, item, depth: item ? item.depth + 1 : 0, quotes: mine.filter((m) => m.kind === "quote").length });
   }
+  // A line can go on a quotation without a > of its own.
+  for (const [from, to] of quotations)
+    for (let line = end(from) + 1; line <= to; line = end(line) + 1) {
+      const within = quotations.filter(([a, b]) => a < line && line <= b).length;
+      if (within > (note.prefixes.get(line)?.quotes ?? 0) && !note.blocks.some((b) => b.from <= line && line <= b.to)) note.lazy.set(line, within);
+    }
   return note;
 }
 const named = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
@@ -465,5 +467,5 @@ function readProperties(text) {
 export function readCell(text) {
   const { inlines, pictures, styles } = read("\u00a0" + text);
   const back = (e) => ({ ...e, from: e.from - 1, to: e.to - 1, ...(e.marks && { marks: e.marks.map((m) => m.map((p) => p - 1)) }), ...(e.words && { words: e.words.map((p) => p - 1) }) });
-  return { text, prefixes: new Map(), inlines: inlines.map(back), pictures: pictures.map(back), styles: styles.map(back), blocks: [], lists: [], items: [] };
+  return { text, prefixes: new Map(), inlines: inlines.map(back), pictures: pictures.map(back), styles: styles.map(back), blocks: [], lists: [], items: [], lazy: new Map() };
 }

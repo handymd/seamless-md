@@ -10,11 +10,11 @@ import { FIRST, look, rules, keys, typed, cellsOf } from "./rules.mjs";
 
 // In the file a bar in a cell is \\|, and on screen it is only a bar (8.4.3).
 // A property's value has quotes where YAML would read it as something else, and
-// no space at its end.
+// no space at its end. Nor has a cell: the spaces there are the table's.
 export const WRITING = {
   table: {
     plain: (raw) => raw.replace(/\\[\\|]/g, (m) => (m === "\\|" ? "|" : m)),
-    written: (words) => words.replace(/\\[\s\S]|\|/g, (m) => (m === "|" ? "\\|" : m)).replace(/\n/g, " "),
+    written: (words) => words.replace(/\\[\s\S]|\|/g, (m) => (m === "|" ? "\\|" : m)).replace(/\n/g, " ").trim(),
   },
   properties: {
     plain: (raw) => (raw[0] === '"' ? raw.slice(1, -1).replace(/\\(["\\])/g, "$1") : raw[0] === "'" ? raw.slice(1, -1).replaceAll("''", "'") : raw),

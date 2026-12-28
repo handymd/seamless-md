@@ -1,18 +1,18 @@
-// Finds the examples in the specification's text. It needs nothing but the text,
+// Finds the examples in the specification's text, or in the evaluation's. It needs nothing but the text,
 // so that the playground reads them in a browser too.
 
 const KEYS = /^(?:(?:Mod|Shift)\+)*(?:Enter|Backspace|Delete|Tab|Escape|Left|Right|Up|Down|[A-Z])$/;
 
-export function parse(text) {
+export function parse(text, file = "SPEC.md") {
   const examples = [];
   let kind = null,
     section = "";
   text.split("\n").forEach((line, i) => {
-    const at = `SPEC.md:${i + 1}`;
+    const at = `${file}:${i + 1}`;
     if (kind && line === "```") {
       kind = null;
     } else if (kind === "show" || kind === "keys") {
-      examples.push({ section, line: i + 1, ...example(kind, line, at) });
+      examples.push({ section, line: i + 1, at, ...example(kind, line, at) });
     } else if (!kind && line.startsWith("```")) {
       kind = line.slice(3) || "text";
     } else if (!kind) {

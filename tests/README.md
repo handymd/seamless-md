@@ -20,10 +20,11 @@ Put a block of your own in place of these three:
 - `{board}`: a board, such as `` ```board⏎rect a 0,0 140x56 "A"⏎``` ``
 - `{diagram}`: a block your editor draws from its source, such as a Mermaid diagram
 - `{code}`: a code block
+- `{table}`: a table
 
 When only an object is selected, accept the cursor at either end of it.
 
-The rules without an example need a hand or a test of your own. The ones most worth a test are these:
+The rules without an example need a hand or a test of your own. [The evaluation](../evaluate/README.md) has cases for them that can be tried in any editor. The ones most worth a test are these:
 
 - Opening a note, going through it with the arrow keys and saving gives the same bytes.
 - Opening a board, panning it and closing it gives the same bytes, also for a board without positions.
@@ -36,7 +37,8 @@ The rules without an example need a hand or a test of your own. The ones most wo
 
 | File | What it checks |
 |---|---|
-| `playground.mjs` | every example of the specification |
+| `documents.mjs` | that the specification has every section of CommonMark and GitHub's Markdown, and the evaluation as many cases as it says |
+| `playground.mjs` | every example of the specification and of the evaluation |
 | `board.mjs` | what each action on a board writes, and that no other line changes |
 | `cells.mjs` | what typing in a cell or a property writes, also in a quotation or an item: the table stays a table, and the cell says what was typed |
 | `random.mjs` | keys pressed at random: the cursor is never in a hidden mark, going somewhere changes nothing, one key doesn't take a block away, and undo gives the note back |

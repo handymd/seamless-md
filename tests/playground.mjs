@@ -1,11 +1,13 @@
-// Runs the specification's examples in the playground's rules, without a
-// browser:
+// Runs the examples of the specification and of the evaluation in the
+// playground's rules, without a browser:
 //
 //   node tests/playground.mjs
 
 import { EditorState } from "../playground/vendor/codemirror.mjs";
 import { rules, keys, typed, place, told, agrees, shown } from "../playground/rules.mjs";
-import { examples } from "./examples.mjs";
+import { around } from "../playground/classes.mjs";
+import { examples, cases } from "./examples.mjs";
+import { readFileSync } from "node:fs";
 
 const NAMES = { Left: "ArrowLeft", Right: "ArrowRight", Up: "ArrowUp", Down: "ArrowDown" };
 
@@ -36,9 +38,9 @@ const expect = (ok, what) => {
   console.error(what);
 };
 
-for (const e of examples) {
+for (const e of [...examples, ...cases]) {
   const editor = new Editor(e.before),
-    at = `SPEC.md:${e.line}`;
+    { at } = e;
   try {
     if (e.kind === "show") {
       expect(shown(editor.state) === e.shows, `${at}: ${e.before} shows ${shown(editor.state)}, not ${e.shows}`);
@@ -51,5 +53,18 @@ for (const e of examples) {
     expect(false, `${at}: ${e.before}: ${error.stack}`);
   }
 }
-console.log(`${examples.length} examples, ${failed} failed`);
+// At every place of the note with every kind, the playground says what is there,
+// and links to the part of the specification that is about it.
+const note = readFileSync(new URL("../playground/notes/kinds.md", import.meta.url), "utf8"),
+  titles = new Set([...readFileSync(new URL("../SPEC.md", import.meta.url), "utf8").matchAll(/^#+ (.+)$/gm)].map((m) => m[1].toLowerCase().replace(/[^\w\s-]/g, "").replaceAll(" ", "-"))),
+  opened = EditorState.create({ doc: note, extensions: rules }),
+  met = new Set();
+for (let at = 0; at <= note.length; at++) {
+  const all = around(opened.update({ selection: { anchor: at } }).state);
+  for (const { kind, place } of all) {
+    if (!met.has(kind)) expect(titles.has(place), `kinds.md: ${kind} links to #${place}, which SPEC.md doesn't have`);
+    met.add(kind);
+  }
+}
+console.log(`${met.size} kinds in the note, ${examples.length} examples and ${cases.length} of the evaluation, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

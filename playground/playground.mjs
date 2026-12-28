@@ -4,6 +4,7 @@
 import { EditorState, EditorView, Decoration, WidgetType, StateField, StateEffect, Annotation, Transaction, keymap, standardKeymap, history, drawSelection } from "./vendor/codemirror.mjs";
 import { createNote, theme } from "./view.mjs";
 import { look, setLook, place, told, agrees } from "./rules.mjs";
+import { around } from "./classes.mjs";
 import { parse } from "../tests/parse.mjs";
 
 const $ = (s) => document.querySelector(s);
@@ -113,13 +114,27 @@ const note = createNote($("#note"), (u) => {
       effects: [setSeen.of({ cursor: u.view.hasFocus && !open ? main : null }), ...(u.selectionSet && !file.hasFocus && !u.docChanged ? [EditorView.scrollIntoView(main.head, { y: "nearest", yMargin: 40 })] : [])],
     });
     $("#source").setAttribute("aria-pressed", source);
+    where(u.state);
   }
   judge();
 });
+// where says what the cursor is in, and why its marks show or don't.
+const specification = $("header a[href*=SPEC]").href;
+function where(state) {
+  const { source, touched } = state.field(look),
+    all = around(state),
+    last = all.at(-1);
+  if (source) return $("#where").replaceChildren("The source view shows every mark.");
+  if (!touched) return $("#where").replaceChildren("Move the cursor into the note, and this line says why the marks there show or don't.");
+  const name = Object.assign(document.createElement("strong"), { textContent: last.name }),
+    link = Object.assign(document.createElement("a"), { href: `${specification}#${last.place}`, target: "_blank", textContent: last.class });
+  $("#where").replaceChildren(all.slice(0, -1).map((k) => k.name + " › ").join(""), name, " (", link, "). ", last.why);
+}
 function open(text, selection) {
   file.setState(fileState(text));
   $("#last").textContent = "";
   note.open(text, selection);
+  where(note.view.state);
 }
 async function openNote(name) {
   example = null;

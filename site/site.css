@@ -118,6 +118,10 @@ pre code {
   background: none;
   overflow-wrap: normal;
 }
+/* A prompt is sentences, not code. */
+.prose {
+  white-space: pre-wrap;
+}
 .in {
   color: light-dark(#1f7a45, #6fd198);
 }
@@ -150,4 +154,13 @@ td {
 }
 th {
   background: var(--panel);
+}
+/* What is in the file reads in one piece, and a narrow page scrolls the table. */
+td code {
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  table {
+    min-width: 560px;
+  }
 }

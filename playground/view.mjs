@@ -221,6 +221,13 @@ const close = (view, dom, forward) => {
   if (!view.state.field(look).open) view.focus();
 };
 
+// step undoes or redoes from a cell. What it changed may be in the text, and
+// then the cursor is there.
+const step = (view, way) => {
+  way(view);
+  if (!view.state.field(look).open) view.focus();
+};
+
 class BoardWidget extends ObjectWidget {
   kind = "board";
   make(view, dom) {
@@ -271,8 +278,8 @@ class TableWidget extends ObjectWidget {
         } else close(view, dom, forward);
       },
       change: (changes, writing) => view.dispatch({ changes, userEvent: writing ? "input.type" : "input", ...(!writing && { annotations: isolateHistory.of("full") }) }),
-      undo: () => back(view),
-      redo: () => again(view),
+      undo: () => step(view, back),
+      redo: () => step(view, again),
       extensions: [decorations, theme],
     });
   }
@@ -302,13 +309,15 @@ function decorate(state) {
   for (const p of note.prefixes.values()) {
     if (p.block && drawn.some((b) => b.from <= p.line && p.line <= b.to)) continue;
     const heading = p.marks.find((m) => m.kind === "heading"),
-      done = p.marks.some((m) => m.checked);
+      done = p.marks.some((m) => m.checked),
+      quotes = note.lazy.get(p.line) ?? p.quotes;
     lineOf(p.line, {
-      class: [heading && "h" + heading.level, p.quotes && "quote", p.depth && "item", done && "done"].filter(Boolean).join(" "),
-      attributes: { style: `--quotes:${p.quotes};--depth:${p.depth}` },
+      class: [heading && "h" + heading.level, quotes && "quote", p.depth && "item", done && "done"].filter(Boolean).join(" "),
+      attributes: { style: `--quotes:${quotes};--depth:${p.depth}` },
     });
     if (p.to > p.from) out.push(Decoration.replace({ widget: new Sign(p.marks) }).range(p.from, p.to));
   }
+  for (const [line, quotes] of note.lazy) if (!note.prefixes.has(line)) lineOf(line, { class: "quote", attributes: { style: `--quotes:${quotes};--depth:0` } });
   for (const e of closed(state)) {
     if (e.words) for (const m of e.marks) out.push(hide.range(...m));
     else out.push(Decoration.replace({ widget: new Swap(e) }).range(e.from, e.to));
@@ -438,7 +447,13 @@ const pointer = EditorView.domEventHandlers({
   // Words an input method composes go below a selected board as well (8.2.2):
   // they need a line there before it starts.
   keydown(e, view) {
-    if (e.keyCode === 229 && selectedBlock(view.state)) view.dispatch(typed(view.state, ""));
+    if (!selectedBlock(view.state)) return false;
+    if (e.keyCode === 229) view.dispatch(typed(view.state, ""));
+    // In a note that has no words, the browser has no place to put the first.
+    else if ([...e.key].length === 1 && !e.metaKey && !e.ctrlKey) {
+      view.dispatch(typed(view.state, e.key));
+      return true;
+    }
     return false;
   },
 });

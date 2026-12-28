@@ -34,11 +34,12 @@ Then close it with Escape and undo. What you did on the board and what you typed
 
 ## A table
 
-| Way to show | Example | Edited |
+| Class | Example | When the cursor comes |
 | :-- | :-- | :-- |
-| Marks in a line | **bold** | as text |
-| Source block | a diagram | as text, where it stands |
-| Object | this table | on the drawing itself |
+| Inline marks | **bold** | its marks come back |
+| Line marks | a to-do | its box stays a box |
+| Source blocks | the diagram below | its text comes back |
+| Objects | this table | it stays, and you write in it |
 
 ## A diagram
 
