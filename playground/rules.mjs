@@ -354,7 +354,8 @@ const vertical = (forward, extend) => (state, view) => {
     const l = doc.lineAt(next);
     return { selection: range(main.anchor, forward ? l.to : Math.max(l.from, prefixAt(state, next)?.to ?? 0)), scrollIntoView: true, userEvent: "select" };
   }
-  if (b && isDrawn(b)) return stepTo(state, forward ? b.from : doc.lineAt(b.to).from, forward);
+  // Within the source of a block that is open, a line is only a line.
+  if (b && b !== inside && isDrawn(b)) return stepTo(state, forward ? b.from : doc.lineAt(b.to).from, forward);
   return null;
 };
 
@@ -458,6 +459,13 @@ const enter = (state) => {
     { doc } = state,
     chosen = selectedBlock(state);
   if (chosen) return typed(state, "");
+  // Between the signs of a formula that has no words yet, they get lines of
+  // their own.
+  const signs = emptySigns(state);
+  if (signs) {
+    const insert = "\n" + state.sliceDoc(doc.lineAt(main.head).from, signs.from);
+    return { changes: { from: main.head, insert: insert + insert }, selection: cursor(main.head + insert.length), scrollIntoView: true, userEvent: "input" };
+  }
   if (!main.empty) return follow(state, cut(state, main.from, main.to, "\n"));
   const at = main.head,
     line = doc.lineAt(at),
@@ -575,6 +583,50 @@ export function typed(state, text) {
   return main.empty ? null : follow(state, cut(state, main.from, main.to, text));
 }
 
+// signed types a $ where it starts or ends a formula of its own lines. A second
+// one on an empty line brings the two that end it, so that the rest of the note
+// isn't read as a formula meanwhile. That is a step of undo of its own (10.2).
+export function signed(target, text) {
+  const { state } = target,
+    { main } = state.selection,
+    at = main.head;
+  if (text !== "$" || !main.empty || state.field(look).source || state.field(look).cell) return false;
+  const line = state.doc.lineAt(at),
+    lead = quoted(state, line),
+    b = blockAt(state, at);
+  // The signs that end it are there already, and are gone through.
+  const ends = line.to - 2;
+  if (at >= ends && at < line.to && ends >= lead + 2 && /^\$\$.*\$\$$/.test(state.sliceDoc(lead, line.to))) {
+    target.dispatch(state.update({ selection: cursor(at + 1), userEvent: "select" }));
+    return true;
+  }
+  // So are those on the line below, by one who writes them here.
+  const below = b?.kind === "formula" && line.number < state.doc.lines && state.doc.line(line.number + 1);
+  if (below && below.to === b.to && state.sliceDoc(lead, line.to) === "$" && at === line.to && below.text.trimEnd().endsWith("$$") && below.length - 2 <= lead - line.from) {
+    target.dispatch(state.update({ changes: { from: line.from, to: below.from }, selection: cursor(line.from + below.length), userEvent: "input.type" }));
+    return true;
+  }
+  if (b || state.sliceDoc(lead, line.to) !== "$" || at !== line.to) return false;
+  target.dispatch(state.update({ changes: { from: at, insert: "$" }, selection: cursor(at + 1), userEvent: "input.type" }));
+  target.dispatch(target.state.update({ changes: { from: at + 1, insert: "$$" }, selection: cursor(at + 1), annotations: isolateHistory.of("full"), userEvent: "input.complete" }));
+  return true;
+}
+// quoted is where a line's words start, after the marks of its quotations. A
+// block on the line of an item's mark isn't drawn, so its line has none.
+const quoted = (state, line) => {
+  const prefix = noteIn(state).prefixes.get(line.from);
+  return !prefix ? line.from : prefix.marks.some((m) => m.kind !== "quote") ? line.to : prefix.to;
+};
+// emptySigns are the four signs of a formula without words, with the cursor in
+// the middle of them.
+function emptySigns(state) {
+  const { main } = state.selection,
+    line = state.doc.lineAt(main.head);
+  if (!main.empty || state.field(look).source || state.field(look).cell || blockAt(state, main.head)) return null;
+  const from = quoted(state, line);
+  return state.sliceDoc(from, line.to) === "$$$$" && main.head === from + 2 ? { from, to: line.to } : null;
+}
+
 // back is undo, and again is redo. They put the selection back as well, which may
 // be from when what stands there now was still text.
 const settledAfter = (f) => (target) => {
@@ -615,6 +667,12 @@ const command = (f) => (target) => {
 };
 export const cutSelection = command((state) => (state.selection.main.empty ? null : removal(true, oneCharacter)(state)));
 
+// Backspace between the signs of an empty formula takes all four away.
+const backspace = (state) => {
+  const signs = emptySigns(state);
+  return signs ? { changes: signs, selection: cursor(signs.from), scrollIntoView: true, userEvent: "delete" } : removal(false, oneCharacter)(state);
+};
+
 const both = (key, make) => ({ key, run: command(make(false)), shift: command(make(true)) });
 export const keys = [
   both("ArrowLeft", (extend) => horizontal(false, extend)),
@@ -625,7 +683,7 @@ export const keys = [
   both("End", (extend) => toBoundary(true, extend)),
   { ...both("Mod-ArrowLeft", (extend) => toBoundary(false, extend)), key: undefined, mac: "Mod-ArrowLeft" },
   { ...both("Mod-ArrowRight", (extend) => toBoundary(true, extend)), key: undefined, mac: "Mod-ArrowRight" },
-  { key: "Backspace", run: command(removal(false, oneCharacter)), shift: command(removal(false, oneCharacter)) },
+  { key: "Backspace", run: command(backspace), shift: command(backspace) },
   { key: "Delete", run: command(removal(true, oneCharacter)) },
   { key: "Mod-Backspace", mac: "Alt-Backspace", run: command(removal(false, oneWord)) },
   { key: "Mod-Delete", mac: "Alt-Delete", run: command(removal(true, oneWord)) },

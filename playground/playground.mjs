@@ -167,6 +167,8 @@ addEventListener("keydown", (e) => {
   }
 });
 
+for (const [event, on] of [["compositionstart", true], ["compositionend", false]]) addEventListener(event, () => root.classList.toggle("composing", on));
+
 const paint = (dark) => {
   root.classList.toggle("dark", dark);
   $("#theme").textContent = dark ? "Light" : "Dark";
@@ -207,6 +209,7 @@ const onScreen = () =>
   [...note.view.contentDOM.querySelectorAll(".cm-line")]
     .map((l) => {
       const line = l.cloneNode(true);
+      for (const f of line.querySelectorAll(".floats")) f.remove();
       for (const b of line.querySelectorAll(".md-break")) b.replaceWith("⏎");
       for (const s of line.querySelectorAll(".sign")) if (s.textContent === "•") s.replaceWith("- ");
       return line.textContent;

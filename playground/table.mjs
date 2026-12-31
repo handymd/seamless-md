@@ -5,7 +5,7 @@
 
 import { EditorState, EditorView, keymap, Prec, standardKeymap, drawSelection } from "./vendor/codemirror.mjs";
 import { readCell } from "./markdown.mjs";
-import { drawFormula } from "./formula.mjs";
+import { drawFormula, placeInLine } from "./formula.mjs";
 import { FIRST, look, rules, keys, typed, cellsOf } from "./rules.mjs";
 
 // In the file a bar in a cell is \\|, and on screen it is only a bar (8.4.3).
@@ -70,7 +70,7 @@ export class Table {
       e.preventDefault();
       const [row, column] = [+td.dataset.row, +td.dataset.column],
         cells = cellsOf(this.table).filter(([r]) => r === row);
-      if (cells.some(([, c]) => c === column)) this.host.open([row, column], { x: e.clientX, y: e.clientY });
+      if (cells.some(([, c]) => c === column)) this.host.open([row, column], { x: e.clientX, y: e.clientY, place: this.placeIn(td, row, column, e) });
       else if (cells.length) this.host.open(cells[0], "end"); // a property's name
       else this.host.choose();
     });
@@ -129,6 +129,15 @@ export class Table {
     }
   }
 
+  // placeIn is where in a cell's text a click on a formula goes. The cell's field
+  // is made after it, and shows the source.
+  placeIn(td, row, column, e) {
+    const drawn = e.target.closest(".md-formula"),
+      { from, to } = this.table.rows[row].cells[column];
+    if (!drawn) return null;
+    const formulas = readCell(this.plain(this.host.text().slice(from, to))).inlines.filter((i) => i.kind === "formula");
+    return placeInLine(formulas[[...td.querySelectorAll(".md-formula, .wrong")].indexOf(drawn)], drawn, e);
+  }
   plain(raw) {
     return WRITING[this.table.kind].plain(raw);
   }
@@ -172,7 +181,7 @@ export class Table {
       if (view !== this.view) return;
       view.focus();
       if (at?.x !== undefined) {
-        const pos = view.posAtCoords(at, false);
+        const pos = at.place ?? view.posAtCoords(at, false);
         view.dispatch({ selection: { anchor: pos }, userEvent: "select" });
       }
     });

@@ -82,7 +82,7 @@ It is meant to be read as well: [`rules.mjs`](playground/rules.mjs) is what the 
 
 ## Evaluate an editor
 
-[The evaluation](evaluate/README.md) finds out whether an editor is a Seamless Markdown editor, and where it falls short. It has 47 cases to try by hand, in any editor and without its code, and two prompts for an AI agent: one tries the cases in the editor, and one reads the editor's code. The result is a verdict, the cases that failed, and what they say about the editor.
+[The evaluation](evaluate/README.md) finds out whether an editor is a Seamless Markdown editor, and where it falls short. It has 48 cases to try by hand, in any editor and without its code, and two prompts for an AI agent: one tries the cases in the editor, and one reads the editor's code. The result is a verdict, the cases that failed, and what they say about the editor.
 
 ## Why write it down
 

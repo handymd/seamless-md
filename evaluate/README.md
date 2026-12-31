@@ -3,7 +3,7 @@
 This finds out whether an editor is a Seamless Markdown editor, and where it falls short. It needs only the editor, not its code.
 
 - **With an AI agent** that can use the editor: give it [the first prompt](#prompt-1-try-the-editor).
-- **By hand**: go through [the cases](#the-cases). There are 47, in seven groups.
+- **By hand**: go through [the cases](#the-cases). There are 48, in seven groups.
 - **With the editor's code**: give an agent [the second prompt](#prompt-2-read-the-code), or run the [examples of the specification](../tests/README.md) as tests.
 
 ## Before you start
@@ -174,6 +174,8 @@ text⏎- |item [Left] => text|⏎- item
 ```
 
 **D6. In a code block, marks are only characters.** Type `**a**` in one. All of it shows, and nothing turns bold.
+
+**D7. SHOULD: a formula stays drawn while it is written.** Click the formula in `kinds.md`. Its drawing is beside its source. Change the `3` to a `4`, then take the last `}` away: the drawing follows, and the words below don't move. It is the same for a formula in a line, such as `a $\frac{1}{2}$ b`.
 
 ### E. Objects
 
