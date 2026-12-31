@@ -33,7 +33,7 @@ const KINDS = {
   link: ["Link", "inline marks", ends("The words don't say where the link goes")],
   note: ["Link to a note", "inline marks", ends("The words don't say which note it is")],
   footnote: ["Footnote", "inline marks", ends("A raised number doesn't say that it is a footnote")],
-  formula: ["Formula", "inline marks", "A program drew it from its source. There is nothing to change on the drawing, so the source comes back while the cursor touches it."],
+  formula: ["Formula", "inline marks", "A program drew it from its source. There is nothing to change on the drawing, so the source comes back while the cursor touches it, with the drawing beside it."],
   entity: ["Entity", "inline marks", ends("The character doesn't say how it is written")],
   escape: ["Escape", "inline marks", ends("The character doesn't say why it does nothing")],
   break: ["Line break", "inline marks", ends("On screen it is like any other end of a line")],
@@ -50,7 +50,7 @@ const KINDS = {
 
   "code block": ["Code", "source block", "Code is its own source. Only its fences come and go, since they say which language it is."],
   diagram: ["Diagram", "source block", "A program placed its boxes, and the file has nowhere to write that you moved one. So you change its words, and the source comes back when the cursor goes in."],
-  "formula block": ["Formula", "source block", "A program drew it from its source. There is nothing to change on the drawing, so the source comes back when the cursor goes in."],
+  "formula block": ["Formula", "source block", "A program drew it from its source. There is nothing to change on the drawing, so the source comes back when the cursor goes in, with the drawing beside it."],
 
   table: ["Table", "object", "The grid says all that the | do, and each cell is one piece of the text. So the source never shows, and you write in the cell."],
   properties: ["Properties", "object", "Each value is the rest of its line. So the source never shows, and you change the value where it is."],

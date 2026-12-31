@@ -370,13 +370,35 @@ function formula(text, { lines }) {
       m = /^\s*\$\$(.+)\$\$\s*$/.exec(written);
     if (!m) return { kind: "code", language: "", closed: false, ...bodyOf(text, lines, false) };
     const at = first.lead + written.indexOf(m[1]);
-    return { language: "", closed: true, inner: [], body: [at, at + m[1].length], source: m[1] };
+    return { language: "", closed: true, inner: [], body: [at, at + m[1].length], source: m[1], parts: [[at, at + m[1].length]] };
   }
   const closed = /\$\$\s*$/.test(text.slice(last.lead, last.to));
   const of = bodyOf(text, lines, closed);
   // Words may stand on the lines of the signs as well.
   const [a, b] = [text.slice(first.lead, first.to).trim().slice(2), closed ? text.slice(last.lead, last.to).trim().slice(0, -2) : ""];
-  return { kind: closed ? "formula" : "code", language: "", closed, ...of, source: [a, of.source, b].filter(Boolean).join("\n") };
+  const starts = [text.indexOf("$$", first.lead) + 2, last.lead + /^\s*/.exec(text.slice(last.lead, last.to))[0].length],
+    parts = [a && [starts[0], starts[0] + a.length], ...of.inner.map((l) => [l.lead, l.to]), b && [starts[1], starts[1] + b.length]].filter(Boolean);
+  return { kind: closed ? "formula" : "code", language: "", closed, ...of, source: [a, of.source, b].filter(Boolean).join("\n"), parts };
+}
+// partsOf are the places in the note that a formula's source is made of, one for
+// each of its lines, and placeOf gives where a place in the source is in them.
+export const partsOf = (b) => b.parts ?? b.inner.map((l) => [l.lead, l.to]);
+export function placeOf(b, offset) {
+  for (const [from, to] of partsOf(b)) {
+    if (offset <= to - from) return from + offset;
+    offset -= to - from + 1;
+  }
+  return b.body[1];
+}
+// offsetOf is the other way: the place in the source that is nearest to one in
+// the note.
+export function offsetOf(b, pos) {
+  let offset = 0;
+  for (const [from, to] of partsOf(b)) {
+    if (pos <= to) return offset + Math.max(0, pos - from);
+    offset += to - from + 1;
+  }
+  return b.source.length;
 }
 // put gives the change that makes a block's source say something else. It
 // touches nothing but what differs, and new lines start as the block's do.

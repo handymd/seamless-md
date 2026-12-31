@@ -8,6 +8,6 @@
   "scripts": {
     "start": "node playground/serve.mjs",
     "site": "node site/build.mjs",
-    "test": "node tests/documents.mjs && node tests/playground.mjs && node tests/board.mjs && node tests/cells.mjs && node tests/random.mjs"
+    "test": "node tests/documents.mjs && node tests/playground.mjs && node tests/board.mjs && node tests/cells.mjs && node tests/formula.mjs && node tests/random.mjs"
   }
 }

@@ -6,9 +6,9 @@ import {
   highlightCode, classHighlighter, javascript, python, runScopeHandlers, search, searchKeymap, searchPanelOpen,
 } from "./vendor/codemirror.mjs";
 import { render as mermaid } from "./vendor/pele.mjs";
-import { rules, keys, look, setLook, NOTHING, FIRST, noteIn, blocksOf, closed, isOpen, opener, selectedBlock, typed, check, beside, openCell, openBoard, back, again, cutSelection } from "./rules.mjs";
-import { isObject, isDrawn, put } from "./markdown.mjs";
-import { drawFormula } from "./formula.mjs";
+import { rules, keys, look, setLook, NOTHING, FIRST, noteIn, blocksOf, closed, isOpen, opener, selectedBlock, typed, signed, check, beside, openCell, openBoard, back, again, cutSelection } from "./rules.mjs";
+import { isObject, isDrawn, put, partsOf, placeOf, offsetOf } from "./markdown.mjs";
+import { drawFormula, tokens, placeAt, placeInLine, Live } from "./formula.mjs";
 import { Board } from "./board.mjs";
 import { Table, swapped } from "./table.mjs";
 
@@ -113,7 +113,7 @@ class Picture extends WidgetType {
 // why, and shows the source (7.4).
 const DRAW = {
   diagram: (source) => Object.assign(el("div", ""), { innerHTML: mermaid(source, { padding: 8, fontSize: 15 }).svg }),
-  formula: (source) => drawFormula(source, true),
+  formula: (source) => (source.trim() ? drawFormula(source, true) : el("p", "nothing", "An empty formula")),
 };
 const trouble = (kind, error) => `This ${kind} can't be drawn: ${error.message}`;
 // within puts what is drawn where its quotations and items are.
@@ -144,15 +144,117 @@ class Drawing extends WidgetType {
     box.onmousedown = (e) => {
       if (e.button) return;
       e.preventDefault();
-      const at = view.posAtDOM(box),
-        b = blocksOf(view.state).find((b) => b.from <= at && at <= b.to);
-      view.focus();
-      if (b) view.dispatch({ selection: { anchor: b.body[0] }, userEvent: "select.pointer" });
+      goInto(view, box, this.kind === "formula" ? placeAt(drawn, this.source, true, e) : null);
     };
     return box;
   }
   get estimatedHeight() {
     return this.kind === "formula" ? 60 : 200;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+// goInto puts the cursor in the source of a drawn block, at a place in it or at its
+// start. The block's top stays where it is, also when another one above it closes
+// (12.3).
+function goInto(view, box, place) {
+  const b = found(view, box);
+  if (!b) return;
+  const top = () => view.documentTop + view.lineBlockAt(b.from).top,
+    before = top();
+  view.focus();
+  view.dispatch({ selection: { anchor: place === null ? b.body[0] : placeOf(b, place) }, userEvent: "select.pointer" });
+  view.requestMeasure({
+    read: () => top() - before,
+    write: (moved) => {
+      if (Math.abs(moved) > 1) view.scrollDOM.scrollTop += moved;
+    },
+  });
+}
+// While the source of a formula is open, its drawing floats below it, so that one
+// sees what one writes and nothing moves (7.8, 7.9). The browser puts a popover
+// above everything else on the page.
+class Floating extends WidgetType {
+  // block is the formula's, when it has lines of its own. at is where in the
+  // source the cursor is, and pressing that the mouse button is down.
+  constructor({ from, to, source, unfinished = false, block = null }, at, pressing) {
+    super();
+    Object.assign(this, { from, to, source, unfinished, block, at, pressing });
+  }
+  eq(other) {
+    return ["from", "to", "source", "unfinished", "at", "pressing"].every((k) => other[k] === this[k]);
+  }
+  toDOM(view) {
+    const at = el("span", "floats"),
+      box = el("div", "floating");
+    at.contentEditable = "false";
+    at.live = new Live(!!this.block);
+    box.popover = "manual";
+    box.append(at.live.dom);
+    at.append(box);
+    box.style.visibility = "hidden"; // until it has a place
+    at.place = () => at.isConnected && view.requestMeasure({ key: at, read: () => at.now.where(view, box), write: (style) => Object.assign(box.style, style) });
+    box.onmousedown = (e) => {
+      e.preventDefault();
+      const place = e.button ? null : at.live.place(e),
+        { from, block } = at.now;
+      if (place !== null) view.dispatch({ selection: { anchor: block ? placeOf(block, place) : from + 1 + place }, userEvent: "select.pointer" });
+    };
+    this.show(at);
+    // Into the page first.
+    queueMicrotask(() => {
+      if (!at.isConnected) return;
+      box.showPopover();
+      at.now.show(at);
+      at.place();
+    });
+    addEventListener("scroll", at.place, true);
+    addEventListener("resize", at.place);
+    return at;
+  }
+  show(at) {
+    const box = at.firstChild;
+    at.now = this;
+    at.live.set(this.source, this.at, this.unfinished);
+    // Words are selected through it.
+    box.style.pointerEvents = this.pressing ? "none" : "";
+    // Of a long one, it shows about what the cursor is in.
+    box.scrollTop = (this.at / this.source.length) * box.scrollHeight - box.clientHeight / 2;
+  }
+  updateDOM(at, view, was) {
+    if (was.from !== this.from || !was.block !== !this.block) return false;
+    this.show(at);
+    at.place();
+    return true;
+  }
+  destroy(at) {
+    at.live.destroy();
+    removeEventListener("scroll", at.place, true);
+    removeEventListener("resize", at.place);
+  }
+  // where is below the source, or above it when there is no room. Beside a long
+  // one it is at an edge of the page, away from the cursor.
+  where(view, box) {
+    const first = view.coordsAtPos(this.from, 1),
+      last = view.coordsAtPos(this.to, -1),
+      cursor = view.coordsAtPos(view.state.selection.main.head),
+      page = document.querySelector("#note").getBoundingClientRect(),
+      { width, height } = box.getBoundingClientRect();
+    if (!cursor || cursor.bottom < page.top || cursor.top > page.bottom) return { visibility: "hidden" };
+    const gap = this.block ? 14 : 6, // past the edge of a block's source
+      above = (first?.top ?? -Infinity) - gap - height,
+      below = (last?.bottom ?? Infinity) + gap,
+      lowest = page.bottom - 8 - height,
+      // A source that wraps starts at the edge of the words again.
+      wraps = !first || !last || (!this.block && last.top > first.bottom - 4);
+    let left = wraps ? view.contentDOM.getBoundingClientRect().left : first.left,
+      top = below <= lowest ? below : above;
+    if (below > lowest && above < page.top) {
+      top = cursor.bottom + 6 <= lowest ? lowest : page.top + 8;
+      left = page.right - width - 24; // where lines of source seldom reach
+    }
+    return { visibility: "", left: Math.max(page.left + 8, Math.min(left, page.right - width - 8)) + "px", top: top + "px" };
   }
   ignoreEvent() {
     return true;
@@ -292,6 +394,12 @@ class TableWidget extends ObjectWidget {
 // ---- Decorations ----
 
 const hide = Decoration.replace({});
+const floating = (state, formula) => {
+  const { from, block } = formula,
+    { head } = state.selection.main,
+    at = block ? offsetOf(block, head) : Math.max(0, head - from - 1);
+  return Decoration.widget({ widget: new Floating(formula, at, !!state.field(look).pressing), side: -1 }).range(from);
+};
 const mark = (name) => Decoration.mark({ class: name });
 
 function decorate(state) {
@@ -325,8 +433,16 @@ function decorate(state) {
   for (const e of note.inlines) {
     if (e.kind === "underline") lineOf(e.marks[0][0] - state.sliceDoc(doc.lineAt(e.marks[0][0]).from, e.marks[0][0]).length, { class: "underline" });
     else if (e.kind !== "escape" && e.words && e.words[0] < e.words[1]) out.push(Decoration.mark({ class: "md-" + e.kind, ...(e.href && { attributes: { title: e.href } }) }).range(...e.words));
-    if (touches(e.from, e.to)) for (const m of e.marks) out.push(mark("mark").range(...m));
+    if (!touches(e.from, e.to)) continue;
+    if (e.kind !== "formula") for (const m of e.marks) out.push(mark("mark").range(...m));
+    else {
+      out.push(mark("mark").range(e.from, e.from + 1), mark("mark").range(e.to - 1, e.to), mark("latex").range(e.from + 1, e.to - 1), ...latex(state, e.from + 1, e.to - 1));
+      // Words such as x or a + b look the same drawn.
+      if (selection.main.empty && /[\\^_{]/.test(e.draws)) out.push(floating(state, { ...e, source: e.draws }));
+    }
   }
+  const being = unfinished(state);
+  if (being && touches(being.from, being.to)) out.push(floating(state, being));
   // What shows as written has a look of its own.
   for (const s of note.styles) {
     if (!s.block) out.push(Decoration.mark({ class: "is-" + s.kind, ...(s.href && { attributes: { title: s.href } }) }).range(s.from, s.to));
@@ -369,7 +485,12 @@ function code(state, b, out) {
       at += text.length;
     }, () => (at = b.inner[++i]?.lead ?? b.body[1]));
   }
-  if (open && DRAW[b.kind]) {
+  if (b.kind === "formula") {
+    const parts = partsOf(b);
+    for (const p of parts) out.push(...latex(state, ...p));
+    if (!last) out.push(mark("mark").range(b.lines[0].lead, parts[0][0]), mark("mark").range(parts[0][1], b.to));
+    out.push(floating(state, { from: b.lines[0].lead, to: b.to, source: b.source, block: b }));
+  } else if (open && DRAW[b.kind]) {
     try {
       DRAW[b.kind](b.source);
     } catch (error) {
@@ -383,6 +504,23 @@ export const decorations = StateField.define({
   update: (value, tr) => (tr.docChanged || tr.selection || tr.state.field(look) !== tr.startState.field(look) || tr.reconfigured || tr.effects.length ? decorate(tr.state) : value),
   provide: (field) => EditorView.decorations.from(field),
 });
+
+// latex gives a formula's source its colors, from a place in the note on.
+const latex = (state, from, to) => tokens(state.sliceDoc(from, to)).map(([a, z, name]) => mark(name).range(from + a, from + z));
+
+// unfinished is a formula in a line that has no last sign yet, while somebody is
+// writing it. $5 and $HOME are none: it has a name such as \frac in it, or a ^.
+function unfinished(state) {
+  const { main } = state.selection,
+    { doc } = state;
+  if (!main.empty || blocksOf(state).some((b) => b.from <= main.head && main.head <= b.to)) return null;
+  const line = doc.lineAt(main.head),
+    m = /(?<!\\)\$(?![\s$])((?:\\.|[^\\$\n])+\\?)$/.exec(line.text.slice(0, main.head - line.from));
+  if (!m || !/^\d\S*\^|^\D.*\^|\\[a-zA-Z]/.test(m[1])) return null;
+  const from = line.from + m.index;
+  if (noteIn(state).inlines.some((e) => (e.kind === "formula" || e.kind === "code") && e.from <= from && from < e.to)) return null;
+  return { from, to: main.head, source: m[1], unfinished: true };
+}
 
 // The marks a line starts with, objects and pictures are passed in one step.
 const atoms = EditorView.atomicRanges.of((view) => {
@@ -424,9 +562,12 @@ const pointer = EditorView.domEventHandlers({
     // What is open stays as it was until the button is released: the marks that
     // then show would move the words from under the pointer (12.1, 12.2).
     const { state } = view,
-      { focused, touched, open } = state.field(look);
+      { focused, touched, open } = state.field(look),
+      drawn = e.detail === 1 && !e.shiftKey && e.target.closest?.(".md-formula"),
+      from = drawn && view.posAtDOM(drawn),
+      place = drawn ? placeInLine(noteIn(state).inlines.find((i) => i.kind === "formula" && i.from === from), drawn, e) : null;
     view.dispatch({ effects: setLook.of({ open: null, touched: true, pressing: focused && touched && !open ? state.selection : NOTHING }) });
-    addEventListener("mouseup", () => release(view), { once: true });
+    addEventListener("mouseup", () => release(view, place), { once: true });
     return false;
   },
   cut(e, view) {
@@ -458,13 +599,13 @@ const pointer = EditorView.domEventHandlers({
   },
 });
 // release lets what the cursor touches open, and keeps the line that was clicked
-// under the pointer (12.3).
-function release(view) {
+// under the pointer (12.3). place is where in its source a formula was clicked.
+function release(view, place) {
   setTimeout(() => {
     if (!view.dom.isConnected || !view.state.field(look).pressing) return;
     const at = () => view.coordsAtPos(view.state.selection.main.head)?.top,
       before = at();
-    view.dispatch({ effects: setLook.of({ pressing: null }) });
+    view.dispatch({ effects: setLook.of({ pressing: null }), ...(place !== null && view.state.selection.main.empty && { selection: { anchor: place }, userEvent: "select.pointer" }) });
     view.requestMeasure({
       read: () => at() - before,
       write: (moved) => {
@@ -476,6 +617,10 @@ function release(view) {
 const writing = EditorView.inputHandler.of((view, from, to, text) => {
   const { main } = view.state.selection;
   if (view.composing || from !== main.from || to !== main.to) return false;
+  if (/^\$+$/.test(text)) {
+    for (const sign of text) signed(view, sign) || view.dispatch(typed(view.state, sign) ?? { ...view.state.replaceSelection(sign), scrollIntoView: true, userEvent: "input.type" });
+    return true;
+  }
   const spec = typed(view.state, text);
   if (spec) view.dispatch(spec);
   return !!spec;
@@ -531,7 +676,7 @@ export function createNote(parent, changed) {
       runScopeHandlers(view, new KeyboardEvent("keydown", { key, code: key.length === 1 ? "Key" + key.toUpperCase() : key, keyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0, metaKey: modifier && mac, ctrlKey: modifier && !mac, shiftKey: parts.includes("Shift") }), "editor");
     },
     type: (text) => {
-      for (const c of text) view.dispatch(typed(view.state, c) ?? { ...view.state.replaceSelection(c), userEvent: "input.type" });
+      for (const c of text) signed(view, c) || view.dispatch(typed(view.state, c) ?? { ...view.state.replaceSelection(c), userEvent: "input.type" });
     },
   };
 }

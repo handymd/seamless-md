@@ -1,6 +1,6 @@
 # Seamless Markdown: how it is edited
 
-**Status:** draft of version 1, 2026-12-28. The [playground](playground/) and the development version of [handy.md](https://handy.md) pass every example. Details can change until version 1 is published.
+**Status:** draft of version 1, 2026-12-30. The [playground](playground/) and the development version of [handy.md](https://handy.md) pass every example. Details can change until version 1 is published.
 
 **Contents**
 
@@ -40,9 +40,10 @@ It has five rules:
 
 | Kind of editor | Marks and the file |
 |---|---|
-| Source editor | Marks always show. The file is what you typed |
+| Source editor | Marks always show. Some have a preview beside the text, or switch the whole note between writing and reading. The file is what you typed |
 | WYSIWYG | Marks never show. Some editors rewrite the whole Markdown file when they save |
-| Seamless Markdown | Marks show at the cursor, where the formatted text isn't enough. The file is what you typed |
+| Live preview | Marks hide, and come back at the cursor. Which ones come back, how much opens with them, and what a save changes differ from editor to editor |
+| Seamless Markdown | Live preview with those three settled. A mark comes back where the formatted text isn't enough, only what the cursor touches opens, and the file is what you typed |
 
 A board is edited in the same way. In the file it is lines of text, and on screen it is a drawing. You change the drawing, and the editor changes only the lines for what you changed. So this specification covers more than the marks in text: it says how each thing in a note shows, how it opens, and how it is written back.
 
@@ -230,7 +231,7 @@ Three of them say a little less than the others, or have no words to stand befor
 
 **The whole source comes back when the cursor goes in.** What is drawn was worked out from the text by a program. Nothing in the drawing can be moved by hand, since the file has no place to write that down. What a person changes is the words, so the words come back.
 
-They come back all at once, unlike inline marks: a box in a diagram isn't one piece of its source that could open alone.
+They come back all at once, unlike inline marks: a box in a diagram isn't one piece of its source that could open alone. While the source of a formula is open, its drawing stays beside it ([section 7](#7-source-blocks)).
 
 | Kind | In the file | On screen, with the cursor elsewhere | Why the source is needed |
 |---|---|---|---|
@@ -336,6 +337,8 @@ a| **b c => a **b c
 2| * 3 * 4 => 2 * 3 * 4
 a| [b] c => a [b] c
 ```
+
+8. A formula in a line shows its source, and its drawing stays beside it, as [section 7](#7-source-blocks) says.
 
 ### 5.2 Moving and typing
 
@@ -485,6 +488,13 @@ a|⏎{diagram}⏎b [Delete] => a⏎«{diagram}|⏎b
 ```
 
 7. Marks inside a block's source are the block's own words. Typing there MUST NOT make bold, lists or links.
+
+LaTeX is hard to write without seeing what it becomes. So the drawing of a formula stays while its source is open. This isn't a preview of the note: it shows the one formula that the cursor is in, and goes when the cursor leaves.
+
+8. While the source of a formula is open, the editor SHOULD show its drawing beside it, and draw it again as the source changes. This goes for a formula in a line as well. A diagram MAY have its drawing beside its source too, but is often too large for it.
+9. A drawing beside its source SHOULD NOT move the text, neither when it appears nor when it changes. It can float over the words around it. It SHOULD NOT cover the cursor, or the words that an input method offers.
+10. While a formula is half written and can't be drawn, its last drawing SHOULD stay, and the editor SHOULD wait for a pause before it says what is wrong. It MAY close what is still open, such as a brace, to draw what is there. What it adds for that MUST NOT go into the text.
+11. A click on a sign in the drawing of a formula SHOULD put the cursor at that sign in the source, whether the source was open or not.
 
 ## 8. Objects
 
@@ -649,7 +659,7 @@ An edit may change only:
 
 Everything else MUST stay the same, character for character. An editor MUST NOT also change the list markers, realign a table, turn `_italic_` into `*italic*`, or wrap lines again.
 
-An editor MAY replace what was just typed, such as an address that becomes a link. That MUST be a step of undo of its own, so that the person can have what they typed.
+An editor MAY replace what was just typed, such as an address that becomes a link, or add what closes it, such as the second `$$` of a formula. That MUST be a step of undo of its own, so that the person can have what they typed.
 
 ### 10.3 What stays out of it
 
@@ -716,6 +726,7 @@ Good editors differ here, and this specification doesn't ask them to be the same
 
 - whether a heading's `#`, the line under a heading and a line across show their marks while the cursor is on them
 - how a code block's fences look when they show
+- whether the drawing beside a formula's source is above it or below it, and whether a formula as plain as `$x$` has one
 - the color and the size of marks that show, and whether they are animated
 - the shortcuts, and the tools for boards
 - whether an object opens at the first press, or is selected first
